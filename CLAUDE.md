@@ -5,6 +5,7 @@ content sharing with situational-awareness access control. Implements **U.S. Pat
 (Kalva, Kommireddy; assigned to FAU). Sponsor: Dr. Hari Kalva, FAU EECS.
 
 ## Index
+- [Where this repo sits](#where-this-repo-sits) — the Academic Endeavors workspace around it and the rules that come with it.
 - [What this is](#what-this-is) — one paragraph, and where the requirements live.
 - [Invariants](#invariants) — the non-negotiables. Read before any plan.
 - [Team and ownership](#team-and-ownership) — who owns which subsystem and package folder.
@@ -15,6 +16,31 @@ content sharing with situational-awareness access control. Implements **U.S. Pat
 - [Glossary](#glossary) — canonical words.
 - [Working rules](#working-rules) — commits, branches, weekly-report hygiene.
 - [Documentation system](#documentation-system) — the six docs and the temporary ones.
+
+## Where this repo sits
+
+This repo is a folder inside Brian's school workspace, `Academic_Endeavors/`, which is connected to
+Claude Cowork and holds his real coursework, not a scratch copy. Its `CLAUDE.md` and `README.md` (two
+levels up from the class folder) are in force here and load automatically; the short version:
+
+- Path: `Academic_Endeavors/Academic Workspace/Current Classes/Engineering Design 2/Guarded_View/`.
+  The class folder around it has `01_CourseInfo`, `02_Assignments`, `03_ProgressReports`,
+  `04_Project_P18_GuardedView/{01_Requirements,02_Design,03_Reports,04_Reference}`, `05_Research`.
+- **Code lives here. Course deliverables do not.** Weekly reports go in `03_ProgressReports/` as
+  `YYYY-MM-DD-Progress-Report-Grp-4.pdf` (date = the Monday of the week reported). Design and report
+  documents for the course go in `04_Project_P18_GuardedView/`. Never save a deliverable at a folder
+  root or in this repo.
+- **Never delete anything in the workspace; ask before moving or renaming in bulk.** Inside this repo
+  normal git hygiene applies, but the folders around it are Brian's filing system.
+- ED1 (Summer 2026) is closed and graded: `Academic Workspace/FAU Classes/2026 Summer/Engineering
+  Design 1/`. Read from it (SRS, proposal with WBS and milestones, patent, report rubric); never write.
+- The Cowork briefing that started this build is
+  `04_Project_P18_GuardedView/04_Reference/ClaudeCode_BuildBriefing_P18_GuardedView.md`. Where it
+  disagrees with this file or `DECISIONS.md`, this repo wins; the briefing predates the stack decisions.
+- Anything written as Brian's own submission follows `90_Templates/WritingStyle_Reference.md` at the
+  workspace root: casual first person, plain words, no bullet lists inside prose. Never draft another
+  group member's task description; the course forbids it.
+- Brian dictates by voice; read for intent and confirm a mis-heard word only when it changes the action.
 
 ## What this is
 
