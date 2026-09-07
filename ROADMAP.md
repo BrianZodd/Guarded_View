@@ -39,7 +39,10 @@ Instructions live in `BLUEPRINT.md`; this file owns the state.
 - `exactOptionalPropertyTypes` is on: spread optional config keys conditionally.
 - Core uses the `webworker` lib for `crypto` and `TextEncoder` types; never add `dom` to core.
 
-**Git** — branch `main`, first commit this session, working tree clean after commit.
+**Git** — branch `main`, commit `d804d51`, tree clean. Remote `origin` = `https://github.com/BrianZodd/guarded-view`
+(private, created). **Push pending:** the stored `gh` token lacks the `workflow` scope needed to push
+`.github/workflows/ci.yml`. Brian runs `gh auth refresh -h github.com -s workflow` then
+`git push -u origin main`.
 
 ## Blueprint state
 
