@@ -25,10 +25,22 @@ Instructions live in `BLUEPRINT.md`; this file owns the state.
 
 **Approved 2026-09-06:** Brian approved `FORGE.md` and `BLUEPRINT.md` as written.
 
+**Certificate state (2026-09-06, resolved):** Brian ran `mkcert -install`, `npm run certs` and copied
+`rootCA.pem` into `certs/` from his own shell. `openssl verify` passes, Windows trusts
+`https://localhost:5173/`, and the API answers over HTTPS on the Wi-Fi address. Remaining: install
+`certs/rootCA.pem` on the S23 Ultra and confirm the camera opens from the phone (README, "HTTPS for
+the phone").
+
+**Next-session start sequence**
+1. Read the workspace `CLAUDE.md` two folders up (loads automatically), then this file, then
+   `BLUEPRINT.md`. `CLAUDE.md` here has "Where this repo sits" for orientation.
+2. `openssl verify -CAfile certs/rootCA.pem certs/dev.pem` must print OK (the CA in
+   `Cert:\CurrentUser\Root` has thumbprint ending `8C3F`); if not, re-run `npm run certs` from
+   Brian's own terminal.
+3. `git status`, `npm run check`, confirm green before touching anything.
+
 **Next steps, in order**
-1. Brian runs `mkcert -install` once on the laptop (desktop Chrome trust) and installs `rootCA.pem`
-   on the test phone (Samsung Galaxy S23 Ultra); opens the setup-check page from the phone and
-   confirms the camera opens.
+1. Finish the certificate step above; phone opens `https://<laptop-ip>:5173`, camera works. Screenshot.
 2. Brian invites the three teammates (command in `README.md`, "Collaborators").
 3. `npm run models` to fetch the BlazeFace model into `packages/web/public/models/`.
 4. Stage 2 fakes and the Stage 4 `AssessorDemo` screen, then Stage R measurement on the weakest
