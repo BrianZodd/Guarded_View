@@ -54,7 +54,7 @@ Fill in as work lands; do not wait for November. Tag the commit or test that pro
 | NFR-11 | Content encrypted at every point outside authorized recipient memory | High | SS1 | | | |
 | NFR-12 | Retain a record of every access decision with requesting party and outcome | Medium | SS3 | | | |
 | NFR-13 | The assessment component cannot reach decrypted content | High | SS2/SS3 | I | `core/src/assessment.ts` interface has no content path | |
-| NFR-14 | Assessment and cryptography separable without modifying the other | Medium | all | I | | |
+| NFR-14 | Assessment and cryptography separable without modifying the other | Medium | all | I | `core/src/fakes.test.ts` (assessor seam, ScriptedAssessor); crypto side pending Stage 3 | |
 | NFR-15 | Documentation sufficient for a new team to build and run from source | Medium | all | I | `README.md` | |
 | NFR-16 | Operate on at least one mobile platform and one desktop browser | High | SS4 | D | | |
 | NFR-17 | Platform-specific code ≤ 20% of the codebase | Low | all | M | line count `packages/web` vs total | |
@@ -63,6 +63,6 @@ Fill in as work lands; do not wait for November. Tag the commit or test that pro
 | NFR-20 | First-time recipient can open permitted content without external instruction | Medium | SS4 | D | | |
 | NFR-21 | Conceal whenever the state of the surroundings cannot be determined | High | SS3 | T | | |
 | NFR-22 | Conceal when offline and a check cannot be performed locally | High | SS3 | T | | |
-| NFR-23 | Process all camera data on device; never transmit it | High | SS2 | I | | |
-| NFR-24 | Discard camera data immediately after each assessment; retain no images | High | SS2 | I | | |
+| NFR-23 | Process all camera data on device; never transmit it | High | SS2 | I | `web/src/ss2/browserAssessor.ts`: no network call anywhere in `ss2/`; `frameJpeg` only when `keepFrame` | pass, inspection (2026-09-06) |
+| NFR-24 | Discard camera data immediately after each assessment; retain no images | High | SS2 | I | `web/src/ss2/browserAssessor.ts`: one pass per tick, probe canvas cleared, no frame stored; `frameJpeg` only under RECORD_SA consent | pass, inspection (2026-09-06) |
 | NFR-25 | Retain access decision records no longer than 90 days | Medium | server | T | `server/src/db.test.ts` | pass (2026-09-06) |

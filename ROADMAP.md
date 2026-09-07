@@ -25,11 +25,24 @@ Instructions live in `BLUEPRINT.md`; this file owns the state.
 
 **Approved 2026-09-06:** Brian approved `FORGE.md` and `BLUEPRINT.md` as written.
 
-**Certificate state (2026-09-06, resolved):** Brian ran `mkcert -install`, `npm run certs` and copied
-`rootCA.pem` into `certs/` from his own shell. `openssl verify` passes, Windows trusts
-`https://localhost:5173/`, and the API answers over HTTPS on the Wi-Fi address. Remaining: install
-`certs/rootCA.pem` on the S23 Ultra and confirm the camera opens from the phone (README, "HTTPS for
-the phone").
+**Done 2026-09-06, evening session (Claude Code)**
+- Certificate confirmed from the laptop side: the authority key id on `certs/dev.pem` matches the
+  subject key id of the one mkcert CA in `Cert:\CurrentUser\Root` (thumbprint ending `8C3F`); no
+  sandbox CA left in the store; `https://localhost:5173/` trusted from PowerShell.
+- `npm run models` fixed (`scripts/fetch-models.mjs` resolved a path the package's exports map
+  hides) and run: WASM runtime plus `blaze_face_short_range.tflite` in `packages/web/public/models/`.
+- Stage 2 done: `core/src/fakes.ts` (`ScriptedAssessor`, `assessmentWithFaces`), test first, 17
+  core tests green, exported from `index.ts`.
+- Stage 4 code landed: `web/src/ss2/{camera,faceDetector,location,display,browserAssessor}.ts` and
+  `AssessorDemo.tsx` behind `?demo=ss2`. Verified in the desktop browser pane: secure context, tick
+  loop every 2 s, camera-denied and location-denied render as such (fail closed), display reads
+  `ok (isExtended: false)`, and the detector loads WASM plus model from this origin in ~160 ms.
+  Not yet verified: a live face count, obstruction, or `inferenceMs` on any phone.
+- `TEST-RECORD.md`: NFR-23 and NFR-24 recorded as pass by inspection; NFR-14 evidence pointer.
+
+**Certificate state (laptop resolved 2026-09-06; phone pending):** `openssl verify` passes and
+Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` on the S23 Ultra
+(README, "HTTPS for the phone") and open `https://10.0.0.191:5173/?demo=ss2` from the phone.
 
 **Next-session start sequence**
 1. Read the workspace `CLAUDE.md` two folders up (loads automatically), then this file, then
@@ -40,11 +53,13 @@ the phone").
 3. `git status`, `npm run check`, confirm green before touching anything.
 
 **Next steps, in order**
-1. Finish the certificate step above; phone opens `https://<laptop-ip>:5173`, camera works. Screenshot.
+1. Phone: install `certs/rootCA.pem` on the S23 Ultra, open `https://10.0.0.191:5173/?demo=ss2`,
+   Start → permission prompt → face count 1, then 2 with a second person, cover the lens →
+   `obstructed`. Screenshot for the weekly report. That closes Stage 4's verification.
 2. Brian invites the three teammates (command in `README.md`, "Collaborators").
-3. `npm run models` to fetch the BlazeFace model into `packages/web/public/models/`.
-4. Stage 2 fakes and the Stage 4 `AssessorDemo` screen, then Stage R measurement on the weakest
-   phone, then Stages 3–7 in parallel by owner.
+3. Stage R measurement on the weakest phone with the demo screen (`RESEARCH-notes.md`), Fergie
+   recording; refines `FRAME_WIDTH`, the tick interval and `faceScoreThreshold`.
+4. Stages 3, 5, 6, 7 in parallel by owner (Christopher, Brian, Amaurys, Christopher + Brian).
 
 **Open / needs user** — see [Open items](#open-items).
 
@@ -61,7 +76,7 @@ the phone").
 
 ## Blueprint state
 
-Blueprint: `BLUEPRINT.md` — stages 0, 1 done; Stage 2 types done, fakes pending; next: Stage R + Stage 2 fakes.
+Blueprint: `BLUEPRINT.md` — stages 0, 1, 2 done; Stage 4 code landed, phone verification pending; next: Stage 4 phone check, Stage R, then Stages 3, 5, 6, 7 by owner.
 
 ## Milestones
 
