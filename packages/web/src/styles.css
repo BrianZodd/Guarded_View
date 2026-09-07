@@ -52,3 +52,15 @@ code {
 ul {
   padding-left: 1.2rem;
 }
+table {
+  border-collapse: collapse;
+  margin-top: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+td {
+  padding: 0.2rem 0.75rem 0.2rem 0;
+  vertical-align: top;
+}
+td:first-child {
+  color: #9ca3af;
+}
