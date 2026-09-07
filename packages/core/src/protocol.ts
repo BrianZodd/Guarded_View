@@ -1,0 +1,67 @@
+import type { RestrictionSet, RestrictionType } from './restrictions.ts';
+import type { LocationAssessment } from './assessment.ts';
+
+/**
+ * Server API and WebSocket message shapes. The server stores and routes; it never decides
+ * (proposal 3.2). Every route under /api except identity/auth needs `Authorization: Bearer <token>`.
+ *
+ *   POST /api/identity/register   DeviceIdentity                 -> 201 | 409 id taken
+ *   GET  /api/auth/challenge/:id                                 -> { nonce }
+ *   POST /api/auth/verify         AuthVerifyRequest              -> { token, expiresAt }
+ *   GET  /api/users                                              -> { ids: string[] }
+ *   POST /api/packages            ProtectedPackage               -> 201 { id }
+ *   GET  /api/inbox                                              -> { packages: PackageView[] }
+ *   GET  /api/packages/:id                                       -> PackageView
+ *   POST /api/packages/:id/key                                   -> { wrappedKey } | 403 KeyRefusal
+ *   POST /api/packages/:id/revoke  (sender only)                 -> 204
+ *   POST /api/packages/:id/events  ViewerEvent                   -> 202  (pushed to sender over WS)
+ *   POST /api/packages/:id/permit  PermitResponse (sender only)  -> 202  (pushed to recipient over WS)
+ *   GET  /api/audit                (own records only)            -> { records: AuditRecord[] }
+ *   WS   /ws?token=...             server -> client PushMessage
+ */
+
+export interface AuthVerifyRequest {
+  id: string;
+  nonce: string;
+  /** ECDSA P-256 SHA-256 signature over utf8(nonce), base64url. */
+  signature: string;
+}
+
+export type KeyRefusalReason = 'NOT_RECIPIENT' | 'REVOKED' | 'UNKNOWN_PACKAGE';
+
+export interface KeyRefusal {
+  refused: true;
+  reason: KeyRefusalReason;
+}
+
+/**
+ * The structured situational awareness summary that travels with a permit request (patent 728-730).
+ * Chosen resolution of the NFR-23 conflict (Brian, 2026-09-06): the summary always goes; a frame goes
+ * only under RECORD_SA with consent.
+ */
+export interface SaSummary {
+  at: number;
+  faceCount: number;
+  /** Highest face score in frame, 0..1, or null when no face. */
+  topScore: number | null;
+  location?: Pick<LocationAssessment, 'status' | 'lat' | 'lon' | 'accuracyM'>;
+  displayExtended?: boolean;
+}
+
+/** Recipient -> server -> sender. `frameJpeg` is base64url and present only under RECORD_SA + consent. */
+export type SourceEvent =
+  | { kind: 'REFUSED'; at: number; viewerId: string; unmet: RestrictionType[]; summary: SaSummary }
+  | { kind: 'PERMIT_REQUEST'; at: number; viewerId: string; unmet: RestrictionType[]; summary: SaSummary; frameJpeg?: string }
+  | { kind: 'DISPLAYED'; at: number; viewerId: string }
+  | { kind: 'CONCEALED'; at: number; viewerId: string; unmet: RestrictionType[] };
+
+/** Sender -> server -> recipient. Patent figure 7B/7C decisions 734 and 736. */
+export type PermitResponse =
+  | { decision: 'REMOVE'; remove: RestrictionType[] } // 738: drop these restrictions for this recipient
+  | { decision: 'DENY' } // 744: keep everything, stay concealed
+  | { decision: 'REPLACE'; restrictions: RestrictionSet }; // 750: evaluate this set instead
+
+export type PushMessage =
+  | { channel: 'source'; packageId: string; event: SourceEvent }
+  | { channel: 'recipient'; packageId: string; permit: PermitResponse }
+  | { channel: 'recipient'; packageId: string; revoked: true };

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+certs/
+*.local
+.env
+.DS_Store
+Thumbs.db
+# model binaries are fetched by `npm run models`, not committed
+packages/web/public/models/*
+!packages/web/public/models/.gitkeep
+# local sqlite database
+packages/server/data/

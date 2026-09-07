@@ -1,0 +1,115 @@
+# Guarded View
+
+Privacy-preserving content sharing with situational-awareness access control. FAU senior design
+project P18, Group 4, Engineering Design 1 and 2 (EGN 4950C), 2026. Sponsored by Dr. Hari Kalva,
+FAU EECS. Implements U.S. Patent 11,055,437 B2.
+
+The sender attaches viewing restrictions to a photo or document and encrypts it on their own device.
+The recipient's device checks its own surroundings with its own camera and only decrypts while every
+restriction is satisfied, re-checking every two seconds for as long as the content is on screen. If a
+restriction is not met, the recipient can ask the sender to unlock it and the sender decides.
+
+**Team:** Brian Gomez (lead, policy and access decision engine, integration), Fergie Bermudez
+Goumachvili (situational assessment), Amaurys Rodriguez (client application and interface),
+Christopher Naraysingh (content protection and key management).
+
+## Index
+- [Requirements](#requirements)
+- [First-time setup](#first-time-setup)
+- [HTTPS for the phone](#https-for-the-phone)
+- [Running it](#running-it)
+- [Layout](#layout)
+- [Collaborators and branches](#collaborators-and-branches)
+- [Where to read next](#where-to-read-next)
+
+## Requirements
+
+- Node **24** or newer (the server runs TypeScript directly and uses the built-in SQLite driver).
+- npm 11 (comes with Node 24).
+- [mkcert](https://github.com/FiloSottile/mkcert) for the development HTTPS certificate.
+  Windows: `winget install FiloSottile.mkcert`. macOS: `brew install mkcert`.
+- Chrome on the laptop and Chrome on an Android phone on the same Wi-Fi.
+
+## First-time setup
+
+```bash
+npm install
+npm run certs
+npm run models
+npm run check
+```
+
+`npm run certs` writes `certs/dev.pem` and `certs/dev-key.pem` for `localhost` and every LAN address
+of this machine. `npm run models` copies the MediaPipe WASM runtime out of `node_modules` and downloads
+the BlazeFace short-range face detector into `packages/web/public/models/`, so the running app never
+needs the internet. `npm run check` runs typecheck, tests and the production build.
+
+## HTTPS for the phone
+
+Camera, geolocation and the screen APIs only work in a secure context. `http://<laptop-ip>:5173` from
+the phone is not one, so the camera would be dead. The dev server therefore serves HTTPS with a
+certificate from your own local mkcert authority, and each device has to trust that authority once.
+
+1. **Laptop:** run `mkcert -install` once. It adds the local CA to the Windows (or macOS) trust store
+   and to Chrome. This step touches the system trust store, so it is deliberately manual.
+2. **Phone:** copy `rootCA.pem` from the folder `mkcert -CAROOT` prints (on Windows,
+   `%LOCALAPPDATA%\mkcert\rootCA.pem`) to the phone, then Settings → Security → Encryption &
+   credentials → Install a certificate → CA certificate. Android will warn that a third party can
+   monitor traffic; that third party is you.
+3. Open `https://<laptop-wifi-ip>:5173` in Chrome on the phone. The setup-check page shows
+   "Secure context: yes" and the camera button works.
+
+Fallbacks, both worse: Chrome's `chrome://flags/#unsafely-treat-insecure-origin-as-secure` on the phone
+(camera works, nothing installs), or a tunnel such as cloudflared (real HTTPS, depends on venue Wi-Fi).
+Do not build the showcase demo on either.
+
+## Running it
+
+```bash
+npm run dev
+```
+
+Starts the API server on `http://127.0.0.1:8787` and Vite on `https://0.0.0.0:5173`. Vite proxies
+`/api` and `/ws` to the server, so the phone talks to one origin. Open `https://localhost:5173` on the
+laptop or `https://<laptop-wifi-ip>:5173` on the phone.
+
+Other commands:
+
+| Command | What |
+|---|---|
+| `npm run typecheck` | TypeScript across all three packages |
+| `npm test` | Vitest in `core`, `node:test` in `server` |
+| `npm run build` | production build of the web client into `packages/web/dist` |
+| `npm run check` | all three |
+| `npm run check-links` | dead-link check over the permanent docs |
+
+## Layout
+
+```
+packages/core/     platform-free TypeScript: restriction model, canonical serialization, the
+                   contracts between subsystems, crypto helpers, evaluation engine, state machine
+packages/web/      the client: React + Vite. Runs in Chrome on Android and on the desktop.
+packages/server/   the delivery service: Node http + ws + node:sqlite. Stores and routes, never decides.
+scripts/           dev.mjs, dev-certs.mjs, fetch-models.mjs
+.github/workflows  CI on every push and pull request
+```
+
+## Collaborators and branches
+
+The repository is private. Brian invites collaborators with:
+
+```bash
+gh repo add-collaborator BrianZodd/guarded-view <github-username> --permission push
+```
+
+Work happens on branches named `<owner>/<wbs>-<slug>` (for example `fergie/1.2.2-face-detector`).
+Open a pull request, one other member reviews, CI must be green, then merge to `main`. Commit
+messages name the requirement they serve, for example `core: canonical restriction form (FR-09)`.
+
+## Where to read next
+
+- `CLAUDE.md` — project memory, the invariants, the patented method, restriction status.
+- `FORGE.md` — the design spec: what we are building and what was decided against.
+- `BLUEPRINT.md` — the staged build plan with code, per subsystem owner.
+- `TEST-RECORD.md` — the M5 record: every requirement with its verification and result.
+- `ROADMAP.md` — where the build stands right now.
