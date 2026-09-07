@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { describeRestriction, type RestrictionSet } from '@guarded-view/core';
+import { AssessorDemo } from './ss2/AssessorDemo.tsx';
+
+/** `?demo=ss2` shows the SS2 assessor demo (BLUEPRINT Stage 4) until Stage 6 replaces this file. */
+const demo = new URLSearchParams(location.search).get('demo');
+
+export function App() {
+  if (demo === 'ss2') return <AssessorDemo />;
+  return <SetupCheck />;
+}
 
 /**
  * Stage 0 smoke test. Proves the three things everything else depends on, from the phone:
@@ -14,7 +23,7 @@ const sample: RestrictionSet = {
 
 type Health = { ok: boolean; node: string; restrictionTypes: string[] };
 
-export function App() {
+function SetupCheck() {
   const [health, setHealth] = useState<Health | 'error' | null>(null);
   const [camera, setCamera] = useState<'idle' | 'starting' | 'live' | string>('idle');
   const videoRef = useRef<HTMLVideoElement>(null);
