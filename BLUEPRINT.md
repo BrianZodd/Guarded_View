@@ -5,8 +5,8 @@ architecture essence to CLAUDE.md, any stage detail worth keeping to ARCHIVE.md.
 
 BIG-PROJECT blueprint. Written 2026-09-06 against the repository as it exists after the scaffold
 commit. Every path and symbol below was opened or written in this planning pass. Stages 0 and 1 are
-done and kept here so the executor of any later stage can read the vocabulary. Stage 2's types are
-done; its fakes are not.
+done and kept here so the executor of any later stage can read the vocabulary. Stage 2 is done
+(2026-09-06); Stage 4's code is in, its phone verification is not.
 
 **Goal.** A working Guarded View that demonstrates the patented method end to end on two physical
 devices by Fri 13 Nov 2026 (M4), with every SRS requirement recorded by Fri 27 Nov 2026 (M5).
@@ -104,7 +104,7 @@ describeUnmet(r: Restriction, reason: string): string          // FR-01, NFR-19
 
 ---
 
-## Stage 2 — interface contracts and fakes (types done; fakes pending; WBS 1.5.1)
+## Stage 2 — interface contracts and fakes (done 2026-09-06; WBS 1.5.1)
 
 **Files**
 - Done: `packages/core/src/assessment.ts`, `decision.ts`, `envelope.ts`, `protocol.ts`, `index.ts`.
@@ -155,7 +155,7 @@ type PushMessage = {channel:'source';packageId;event}|{channel:'recipient';packa
 ```
 
 **Steps**
-- [ ] Write `packages/core/src/fakes.test.ts` first:
+- [x] Write `packages/core/src/fakes.test.ts` first:
 ```ts
 import { describe, expect, it } from 'vitest';
 import { ScriptedAssessor, assessmentWithFaces } from './fakes.ts';
@@ -172,8 +172,8 @@ describe('ScriptedAssessor (M3 test double for SS2)', () => {
   });
 });
 ```
-- [ ] Run `npm test -w packages/core`; confirm it fails on the missing module.
-- [ ] Create `packages/core/src/fakes.ts`:
+- [x] Run `npm test -w packages/core`; confirm it fails on the missing module.
+- [x] Create `packages/core/src/fakes.ts`:
 ```ts
 import type { AssessmentRequest, Assessor, SituationalAssessment } from './assessment.ts';
 
@@ -222,9 +222,9 @@ export class ScriptedAssessor implements Assessor {
   // assess / stop as above
 }
 ```
-- [ ] Export `ScriptedAssessor`, `assessmentWithFaces` from `index.ts`.
-- [ ] `npm test -w packages/core` green; `npm run typecheck` green.
-- [ ] Commit: `core: scripted assessor fake for M3 seams (NFR-14)`.
+- [x] Export `ScriptedAssessor`, `assessmentWithFaces` from `index.ts`.
+- [x] `npm test -w packages/core` green; `npm run typecheck` green.
+- [x] Commit: `core: scripted assessor fake for M3 seams (NFR-14)`.
 
 **Verification.** `npm test -w packages/core` prints 3 test files passed.
 
@@ -505,7 +505,7 @@ the restriction JSON, and shows decryption fail.
 
 ---
 
-## Stage 4 — SS2 capture and detection (Fergie; WBS 1.2.1–1.2.5)
+## Stage 4 — SS2 capture and detection (Fergie; code landed 2026-09-06, phone verification pending; WBS 1.2.1–1.2.5)
 
 **Files**
 - Create `packages/web/src/ss2/camera.ts`, `faceDetector.ts`, `location.ts`, `display.ts`,
@@ -520,7 +520,7 @@ the restriction JSON, and shows decryption fail.
 `STALE_MS = 2500`.
 
 **Steps**
-- [ ] `camera.ts`:
+- [x] `camera.ts`:
 ```ts
 export interface CameraHandle { stream: MediaStream; video: HTMLVideoElement; stop(): void }
 
@@ -556,7 +556,7 @@ export function meanLuma(video: HTMLVideoElement): number {
   return sum / (data.length / 4);
 }
 ```
-- [ ] `faceDetector.ts`:
+- [x] `faceDetector.ts`:
 ```ts
 import { FaceDetector, FilesetResolver } from '@mediapipe/tasks-vision';
 import type { FaceObservation } from '@guarded-view/core';
@@ -596,7 +596,7 @@ export function detectFaces(det: FaceDetector, video: HTMLVideoElement, nowMs: n
   }));
 }
 ```
-- [ ] `location.ts`:
+- [x] `location.ts`:
 ```ts
 import type { LocationAssessment } from '@guarded-view/core';
 
@@ -611,7 +611,7 @@ export function assessLocation(): Promise<LocationAssessment> {
   });
 }
 ```
-- [ ] `display.ts`:
+- [x] `display.ts`:
 ```ts
 import type { DisplayAssessment } from '@guarded-view/core';
 
@@ -622,7 +622,7 @@ export function assessDisplay(): DisplayAssessment {
   return { status: 'ok', isExtended: s.isExtended };
 }
 ```
-- [ ] `browserAssessor.ts`:
+- [x] `browserAssessor.ts`:
 ```ts
 import type { AssessmentRequest, Assessor, CameraAssessment, SituationalAssessment } from '@guarded-view/core';
 import { meanLuma, openFrontCamera, type CameraHandle } from './camera.ts';
@@ -704,12 +704,12 @@ export async function createBrowserAssessor(video: HTMLVideoElement): Promise<Br
   return a;
 }
 ```
-- [ ] `AssessorDemo.tsx`: a screen with a `<video>`, a Start button, a 2000 ms interval calling
+- [x] `AssessorDemo.tsx`: a screen with a `<video>`, a Start button, a 2000 ms interval calling
   `assess({needLocation:true, needDisplay:true, keepFrame:false})`, and a live table of
   `camera.status`, face count, each face score, `inferenceMs`, location status, display status, plus
   running median and p95 of `inferenceMs`. This is the M3 demo for SS2 and the Stage R instrument.
-- [ ] Wire `AssessorDemo` behind `?demo=ss2` in `App.tsx` until Stage 6 replaces `App.tsx`.
-- [ ] Commit: `ss2: browser assessor with MediaPipe face detection, obstruction, location, display (FR-04, FR-05, FR-06, FR-18, NFR-23, NFR-24)`.
+- [x] Wire `AssessorDemo` behind `?demo=ss2` in `App.tsx` until Stage 6 replaces `App.tsx`.
+- [x] Commit: `ss2: browser assessor with MediaPipe face detection, obstruction, location, display (FR-04, FR-05, FR-06, FR-18, NFR-23, NFR-24)`.
 
 **Verification.** On the phone at `https://<laptop-ip>:5173/?demo=ss2`: Start → permission prompt →
 face count 1 with one person, 2 when a second enters; cover the lens → `obstructed`; `inferenceMs`
