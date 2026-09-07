@@ -23,13 +23,16 @@ Instructions live in `BLUEPRINT.md`; this file owns the state.
 - CI workflow on push and pull request: typecheck, test, build.
 - Docs: this six-doc set, `FORGE.md` (spec), `BLUEPRINT.md` (stages R, 0–10), `TEST-RECORD.md`.
 
+**Approved 2026-09-06:** Brian approved `FORGE.md` and `BLUEPRINT.md` as written.
+
 **Next steps, in order**
-1. Brian reviews `FORGE.md` and `BLUEPRINT.md` and says go, or pushes back.
-2. Brian runs `mkcert -install` once on the laptop (desktop Chrome trust) and installs `rootCA.pem`
-   on the test phone; opens the setup-check page from the phone and confirms the camera opens.
-3. Brian invites the three teammates (command in `README.md`, "Collaborators").
-4. `npm run models` to fetch the BlazeFace model into `packages/web/public/models/`.
-5. Stage R measurement on the weakest phone, then Stage 2 fakes, then Stages 3–5 in parallel by owner.
+1. Brian runs `mkcert -install` once on the laptop (desktop Chrome trust) and installs `rootCA.pem`
+   on the test phone (Samsung Galaxy S23 Ultra); opens the setup-check page from the phone and
+   confirms the camera opens.
+2. Brian invites the three teammates (command in `README.md`, "Collaborators").
+3. `npm run models` to fetch the BlazeFace model into `packages/web/public/models/`.
+4. Stage 2 fakes and the Stage 4 `AssessorDemo` screen, then Stage R measurement on the weakest
+   phone, then Stages 3–7 in parallel by owner.
 
 **Open / needs user** — see [Open items](#open-items).
 
