@@ -37,7 +37,9 @@ Instructions live in `BLUEPRINT.md`; this file owns the state.
 **Open / needs user** — see [Open items](#open-items).
 
 **Gotchas**
-- `certs/` is gitignored; every developer runs `npm run certs` on their own machine.
+- `certs/` is gitignored; every developer runs `npm run certs` on their own machine, **from their own
+  terminal**. The Claude desktop app virtualizes `AppData\Local`, so a mkcert CA created from inside a
+  Claude session is invisible to the real machine (hit on 2026-09-06: two CAs, dev cert untrusted).
 - Model binaries are gitignored; `npm run models` fetches them.
 - `exactOptionalPropertyTypes` is on: spread optional config keys conditionally.
 - Core uses the `webworker` lib for `crypto` and `TextEncoder` types; never add `dom` to core.

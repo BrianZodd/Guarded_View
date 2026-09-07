@@ -50,12 +50,16 @@ Camera, geolocation and the screen APIs only work in a secure context. `http://<
 the phone is not one, so the camera would be dead. The dev server therefore serves HTTPS with a
 certificate from your own local mkcert authority, and each device has to trust that authority once.
 
-1. **Laptop:** run `mkcert -install` once. It adds the local CA to the Windows (or macOS) trust store
-   and to Chrome. This step touches the system trust store, so it is deliberately manual.
+1. **Laptop:** run `mkcert -install` once, then `npm run certs`, **both from your own terminal**, not
+   from a tool that sandboxes `AppData` (the Claude desktop app does; a certificate made inside it is
+   signed by an authority your machine never sees). `mkcert -install` adds the local CA to the Windows
+   (or macOS) trust store and to Chrome; it touches the system trust store, so it is deliberately manual.
 2. **Phone:** copy `rootCA.pem` from the folder `mkcert -CAROOT` prints (on Windows,
-   `%LOCALAPPDATA%\mkcert\rootCA.pem`) to the phone, then Settings → Security → Encryption &
-   credentials → Install a certificate → CA certificate. Android will warn that a third party can
-   monitor traffic; that third party is you.
+   `%LOCALAPPDATA%\mkcert\rootCA.pem`) to the phone, then install it as a CA certificate. Samsung One UI:
+   Settings → Security and privacy → More security settings → Install from device storage → CA
+   certificate. Stock Android: Settings → Security → Encryption & credentials → Install a certificate →
+   CA certificate. Android warns that a third party can monitor traffic; that third party is you.
+   Only the public `rootCA.pem` leaves the laptop; `rootCA-key.pem` never does.
 3. Open `https://<laptop-wifi-ip>:5173` in Chrome on the phone. The setup-check page shows
    "Secure context: yes" and the camera button works.
 
