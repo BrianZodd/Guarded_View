@@ -6,7 +6,8 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
-const pkgDir = dirname(require.resolve('@mediapipe/tasks-vision/package.json'));
+// The package's exports map hides package.json; the main entry sits at the package root.
+const pkgDir = dirname(require.resolve('@mediapipe/tasks-vision'));
 const dest = 'packages/web/public/models';
 mkdirSync(join(dest, 'wasm'), { recursive: true });
 cpSync(join(pkgDir, 'wasm'), join(dest, 'wasm'), { recursive: true });
