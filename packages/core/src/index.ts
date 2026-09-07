@@ -53,3 +53,4 @@ export type {
   SaSummary,
   SourceEvent,
 } from './protocol.ts';
+export { ScriptedAssessor, assessmentWithFaces } from './fakes.ts';
