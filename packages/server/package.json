@@ -1,0 +1,21 @@
+{
+  "name": "@guarded-view/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Delivery service: encrypted-package store, key release broker, notification and source-override channel. Stores and routes, never decides. Runs on Brian's laptop.",
+  "scripts": {
+    "dev": "node --watch src/index.ts",
+    "start": "node src/index.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test src/**/*.test.ts"
+  },
+  "dependencies": {
+    "@guarded-view/core": "*",
+    "ws": "^8.21.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.4.1",
+    "@types/ws": "^8.18.1"
+  }
+}

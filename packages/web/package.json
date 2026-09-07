@@ -1,0 +1,26 @@
+{
+  "name": "@guarded-view/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The client. One React app that runs in Chrome on Android and on the desktop (NFR-16): authoring flow, protected viewer, camera and sensor capture.",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@guarded-view/core": "*",
+    "@mediapipe/tasks-vision": "^1.0.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@types/node": "^26.4.1",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "@vitejs/plugin-react": "^6.1.1",
+    "vite": "^8.2.2"
+  }
+}

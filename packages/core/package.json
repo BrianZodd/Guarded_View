@@ -1,0 +1,17 @@
+{
+  "name": "@guarded-view/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Platform-free TypeScript: restriction model, canonical serialization, subsystem contracts, evaluation engine, state machine. No DOM, no Node APIs.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^5.0.0"
+  }
+}

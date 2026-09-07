@@ -1,0 +1,99 @@
+# Guarded View — Decisions Log
+
+The append-only ledger of *what changed and why* — project substance (product / schema / architecture /
+behavior) whose rationale isn't visible in the code. Methodology / how-we-work changes don't go here; they
+self-document in place, and the commit is their timeline.
+
+> **Section-scoped.** To pull one entry, grep its dated header and read that slice — don't load the whole
+> file. Entries are chronological.
+
+## Index
+- [2026-09-06 — Stack: PWA-style web client, not React Native](#2026-09-06--stack-pwa-style-web-client-not-react-native)
+- [2026-09-06 — No service worker](#2026-09-06--no-service-worker)
+- [2026-09-06 — Vision library: MediaPipe tasks-vision FaceDetector](#2026-09-06--vision-library-mediapipe-tasks-vision-facedetector)
+- [2026-09-06 — Identity by account, not face recognition](#2026-09-06--identity-by-account-not-face-recognition)
+- [2026-09-06 — Permit requests carry a summary; a frame only under RECORD_SA](#2026-09-06--permit-requests-carry-a-summary-a-frame-only-under-record_sa)
+- [2026-09-06 — Device keypair identity instead of passwords](#2026-09-06--device-keypair-identity-instead-of-passwords)
+- [2026-09-06 — Server: Node http + ws + node:sqlite, no framework, no BaaS](#2026-09-06--server-node-http--ws--nodesqlite-no-framework-no-baas)
+- [2026-09-06 — Binding: package id and canonical restrictions as AES-GCM AAD](#2026-09-06--binding-package-id-and-canonical-restrictions-as-aes-gcm-aad)
+- [2026-09-06 — Three packages, no testkit package](#2026-09-06--three-packages-no-testkit-package)
+
+---
+
+## 2026-09-06 — Stack: PWA-style web client, not React Native
+
+The July progress report and the ED2 course README recorded "TypeScript across the board and React
+Native on mobile". Replaced with one React + Vite web app that runs in Chrome on Android and on the
+desktop. Reasons: NFR-16 (one mobile platform and one desktop browser) is satisfied by a single
+codebase with no native build, no Expo, no camera bridge, no keystore bridge; four students with one
+semester cannot afford two client code paths; every sensor the design needs (camera, geolocation,
+screen count) has a web API. Trade-off accepted: an IndexedDB `CryptoKey` is not a hardware-backed
+keystore (FR-07 is met by analogue, documented honestly), and "installable" means Add to Home Screen.
+
+## 2026-09-06 — No service worker
+
+The build briefing planned a PWA with a service worker and warned that the default caching strategy
+would cache ciphertext and key-broker responses. Nothing in the SRS requires offline operation or
+installability, so the service worker is removed rather than audited. A web manifest is kept for Add
+to Home Screen. Trade-off: no offline shell. NFR-22 already says offline concealment is the correct
+behaviour when a check cannot run, so offline was never a goal.
+
+## 2026-09-06 — Vision library: MediaPipe tasks-vision FaceDetector
+
+Recommended without phone measurements, which Stage R of `BLUEPRINT.md` supplies. Reasons: it is what
+the sponsor's project sheet and the proposal's literature review pointed to; BlazeFace short-range is
+a 200 KB model designed for front-camera selfie distance; the package runs WASM with a GPU delegate in
+Chrome; one npm dependency, no Python, no build. Alternatives weighed: TensorFlow.js needs a separate
+model package and a heavier dependency tree for the same BlazeFace weights; OpenCV.js is an 8 MB+ WASM
+with Haar cascades that are worse than BlazeFace at this task. The only open question is battery and
+latency on the weakest phone, which is a measurement, not a debate.
+
+## 2026-09-06 — Identity by account, not face recognition
+
+`ALLOW_PEOPLE` and `DENY_PEOPLE` compare the authenticated recipient account against the list and
+require exactly one face in frame. `VIEW_TOGETHER` is deferred. The patent (col. 5 l. 40) lists email
+address and numeric identifier alongside biometrics as ways to identify individuals, so this is inside
+the method. Trade-off: the system cannot tell that the one face is the account holder; a stretch stage
+with a browser face-embedding model is possible after M4 if time allows. Brian chose this scope on
+2026-09-06 for a bare-minimum passing build.
+
+## 2026-09-06 — Permit requests carry a summary; a frame only under RECORD_SA
+
+The patent's own description of step 728–730 sends the sender a picture of the people present. NFR-23
+forbids camera data leaving the device. Resolution chosen by Brian on 2026-09-06: every permit request
+carries a structured `SaSummary` (face count, top score, location if applicable, display state). A
+low-resolution JPEG travels only when the sender set `RECORD_SA` and the recipient consented at open
+time. This keeps NFR-23 as the default and gives the sender real information for the 732 decision.
+To be confirmed with the sponsor.
+
+## 2026-09-06 — Device keypair identity instead of passwords
+
+Each device generates an ECDSA P-256 signing pair and an RSA-OAEP wrapping pair, non-extractable, in
+IndexedDB. Registration uploads the public halves under a chosen account id. Login is a signed server
+nonce. Reasons: FR-14 asks for identity verification before key release, and a signed challenge is a
+real verification of the registered device; no passwords means nothing for students to store, hash or
+leak; the same wrapping key is what makes per-recipient key wrapping (FR-15) work. Trade-off: an
+account is bound to one device; adding a second device is out of scope and documented.
+
+## 2026-09-06 — Server: Node http + ws + node:sqlite, no framework, no BaaS
+
+Supabase and Firebase were rejected: the server's whole job is to store ciphertext, release one
+wrapped key to one verified recipient, and push messages between two people. That is a few hundred
+lines. Node 24 ships SQLite and runs TypeScript directly, so the server has no build step and one
+runtime dependency (`ws`). Trade-off: the demo depends on Brian's laptop being on the same Wi-Fi as
+the phone. That was already the plan.
+
+## 2026-09-06 — Binding: package id and canonical restrictions as AES-GCM AAD
+
+FR-09 requires that restrictions and content cannot be substituted independently. The additional
+authenticated data is `utf8(id + "\n" + canonicalize(restrictions))`. Including the package id stops a
+ciphertext being re-homed under another package's restrictions. Restrictions stay in plaintext in the
+package because the recipient must read them before deciding whether to decrypt. Trade-off: the
+restrictions are visible to the server; they were always going to be, since the patent lets the
+server evaluate them (Fig. 6).
+
+## 2026-09-06 — Three packages, no testkit package
+
+The briefing proposed `core`, `web`, `server`, `testkit`. Tests live inside the package they test and
+the measurement harness is a screen in the web app, so `testkit` was dropped. Fewer packages, fewer
+places for four people to look.

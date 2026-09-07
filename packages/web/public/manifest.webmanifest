@@ -1,0 +1,10 @@
+{
+  "name": "Guarded View",
+  "short_name": "Guarded View",
+  "description": "Privacy-preserving content sharing with situational-awareness access control.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111827",
+  "theme_color": "#1f2937",
+  "icons": []
+}
