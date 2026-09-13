@@ -42,10 +42,33 @@ export interface LocationAssessment {
 
 export type DisplayStatus = 'ok' | 'unsupported' | 'denied';
 
+export interface ScreenObservation {
+  /** True when the platform reports this screen as the device's built-in panel. */
+  isInternal: boolean;
+}
+
 export interface DisplayAssessment {
   status: DisplayStatus;
-  /** True when the platform reports more than one screen (window-management permission). */
+  /** `screen.isExtended`: true when the desktop spans more than one screen. Needs no permission. */
   isExtended?: boolean;
+  /** Every screen from Window Management `getScreenDetails()`. Absent when not granted or unsupported. */
+  screens?: ScreenObservation[];
+}
+
+export type ObjectStatus = 'ok' | 'unavailable';
+
+export interface ObjectDetection {
+  /** Detector category name, e.g. "cell phone" (COCO labels, EfficientDet-Lite0). */
+  label: string;
+  /** Detector confidence 0..1. */
+  score: number;
+}
+
+/** Patent (7), claim 9: objects seen by the camera. Labels and scores only, never boxes or pixels. */
+export interface ObjectAssessment {
+  status: ObjectStatus;
+  /** Every detection, unfiltered. The engine applies the label set and the score threshold. */
+  detections: ObjectDetection[];
 }
 
 export interface SituationalAssessment {
@@ -56,6 +79,8 @@ export interface SituationalAssessment {
   location?: LocationAssessment;
   /** Present only when the restriction set contains NO_EXT_DISPLAY. */
   display?: DisplayAssessment;
+  /** Present only when the restriction set contains NO_EXT_RECORDING. */
+  objects?: ObjectAssessment;
   /** Present only when RECORD_SA is set and the recipient consented. Low-resolution JPEG bytes. */
   frameJpeg?: Uint8Array;
 }
@@ -64,6 +89,8 @@ export interface SituationalAssessment {
 export interface AssessmentRequest {
   needLocation: boolean;
   needDisplay: boolean;
+  /** True when NO_EXT_RECORDING is set: run object detection on the same frame (claim 9). */
+  needObjects: boolean;
   /** True only when RECORD_SA is set and consent was given this session. */
   keepFrame: boolean;
 }
