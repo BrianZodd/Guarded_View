@@ -267,6 +267,7 @@ describe('evaluateRestriction: location, recording devices, display, recording S
       { status: 'denied', isExtended: false },
       { status: 'ok', isExtended: false, screens: [] },
       { status: 'denied', isExtended: false, screens: [{ isInternal: true }] },
+      { status: 'ok', screens: [{ isInternal: true }] },
     ];
     for (const display of cases) {
       expect(evaluateRestriction(r, assessmentWithFaces(1, { display }), ctx())).toEqual({ type: 'NO_EXT_DISPLAY', status: 'UNKNOWN', reason: 'DISPLAY_UNKNOWN' });
