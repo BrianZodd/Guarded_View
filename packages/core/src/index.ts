@@ -54,6 +54,8 @@ export type {
   SourceEvent,
 } from './protocol.ts';
 export { ScriptedAssessor, assessmentWithFaces } from './fakes.ts';
+export { countFaces, evaluate, evaluateRestriction, haversineM, summarize } from './evaluate.ts';
+export { effectiveRestrictions, reduceViewer } from './viewerMachine.ts';
 
 export {
   bindingAad,
