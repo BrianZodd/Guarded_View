@@ -54,3 +54,13 @@ export type {
   SourceEvent,
 } from './protocol.ts';
 export { ScriptedAssessor, assessmentWithFaces } from './fakes.ts';
+
+export {
+  bindingAad,
+  decryptContent,
+  encryptContent,
+  fromBase64Url,
+  generateContentKey,
+  toBase64Url,
+} from './crypto.ts';
+export type { EncryptedContent } from './crypto.ts';
