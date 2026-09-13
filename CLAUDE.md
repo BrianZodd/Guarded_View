@@ -147,13 +147,13 @@ in `decision.ts` implement both.
 | Type | Patent | Status | How |
 |---|---|---|---|
 | `NUM_VIEWERS` | (1), cl. 4 | **real** | faces with score ≥ threshold ≤ max; 0 faces = UNKNOWN |
-| `MAX_VIEWERS` | (2) | **real** | running max of face count over the session ≤ max |
+| `MAX_VIEWERS` | (2) | **real** | running total of viewers (rises in face count), persisted per recipient ≤ max |
 | `ALLOW_PEOPLE` | (3), cl. 5 | **real, by account** | viewer's authenticated id ∈ list AND exactly one face |
 | `DENY_PEOPLE` | (4), cl. 6 | **real, by account** | viewer's id ∉ list AND exactly one face |
 | `VIEW_TOGETHER` | (5), cl. 7 | **deferred** | needs face recognition; always UNSATISFIED; hidden in authoring UI |
 | `ALLOWED_LOCATION` | (6), cl. 8 | **real** | haversine with accuracy radius; edge = UNKNOWN |
-| `NO_EXT_RECORDING` | (7), cl. 9 | **advisory** | authored, bound, shown; not detected (SRS 1.2) |
-| `NO_EXT_DISPLAY` | (8), cl. 10 | **real on desktop** | `screen.isExtended`; unsupported (Android) = UNKNOWN |
+| `NO_EXT_RECORDING` | (7), cl. 9 | **real (engine); SS2 detector pending** | EfficientDet-Lite0 `cell phone` ≥ threshold = UNSATISFIED; no check = UNKNOWN |
+| `NO_EXT_DISPLAY` | (8), cl. 10 | **real on desktop** | one built-in screen and not extended; else UNKNOWN (Android, mirroring invisible) |
 | `RECORD_SA` | (9), cl. 11 | **real** | consent-gated; one frame kept for the permit request only |
 
 Identity by account is patent-consistent: col. 5 l. 40 lists email address and numeric identifier
