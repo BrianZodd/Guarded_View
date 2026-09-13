@@ -123,3 +123,21 @@ just consented to, because `browserAssessor` returns an empty JPEG when `toBlob`
 missing from `ALLOW_PEOPLE`, listed in `DENY_PEOPLE`, or a session already over `MAX_VIEWERS` gets that
 reason instead of `CAMERA_DENIED` or `NO_FACE`. Both conceal, but the recipient (FR-01) and the sender
 reading a permit request see the real reason.
+
+## 2026-09-13 — Patent conformance: restrictions (2), (7), (8) and the automatic permit request
+
+Brian asked for the whole project to follow the patent. A full read of claims 1–24, col. 5–8 and
+Figs. 4 and 7A–7C found four places where the plan did less than the patent says; Brian took the
+recommended option on each. **Restriction (2)** is a running total of people who viewed "at the same
+and/or different times" (col. 6 ll. 7–17), not the session's largest simultaneous count, which
+undercounted A-then-B and reset on reopen; the total now persists per recipient on the server, which
+stores it and never evaluates it. **Restriction (7)** is satisfied only when image analysis finds no
+recording device (claim 9); `ADVISORY` display-without-checking is gone, and EfficientDet-Lite0 from
+the same MediaPipe package looks for `cell phone`, UNKNOWN when it cannot run. **Restriction (8)** is
+satisfied only when external projection is known to be off (claim 10); `screen.isExtended` alone
+missed a closed laptop on a projector, so it now needs exactly one built-in screen, and mirroring,
+which no web API can see, stays a documented limit. **Claim 1 step 4** makes notifying the source (726)
+and requesting removal with the SA information (728) part of the method, so the viewer sends both
+automatically once per refusal instead of waiting for a button. Separately, col. 4 ll. 19–22 moves the
+content key fetch to after the first allowing decision. This supersedes the SRS 1.2 advisory
+treatment of `NO_EXT_RECORDING`; the patent wins under NFR-04.
