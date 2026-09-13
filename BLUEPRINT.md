@@ -736,7 +736,7 @@ with EfficientDet-Lite0, counting detections whose `categoryName === 'cell phone
 **Constants.** `TICK_MS = 2000` (NFR-02 says ≤ 3000; Stage R may move it), `DEFAULT_FACE_THRESHOLD = 0.5`.
 
 **Steps**
-- [ ] `evaluate.test.ts` first. Minimum cases, each named for its requirement:
+- [x] `evaluate.test.ts` first. Minimum cases, each named for its requirement:
   1 face / max 1 → allow (FR-20). 2 faces / max 1 → `TOO_MANY_FACES` (FR-19, FR-23). 0 faces →
   `UNKNOWN NO_FACE` (FR-21). camera denied → `UNKNOWN CAMERA_DENIED` (NFR-21). camera stale →
   `CAMERA_UNAVAILABLE` (NFR-09). ALLOW_PEOPLE with viewer in list and 1 face → allow; viewer not in
@@ -747,7 +747,7 @@ with EfficientDet-Lite0, counting detections whose `categoryName === 'cell phone
   `EXTERNAL_DISPLAY`. NO_EXT_RECORDING → `ADVISORY`, does not block. RECORD_SA consent false →
   `CONSENT_REFUSED`; true and camera ok → satisfied. VIEW_TOGETHER → `NOT_IMPLEMENTED`. `latencyMs`
   equals `now - startedAt`. `unmet` is in `RESTRICTION_TYPES` order.
-- [ ] `evaluate.ts`:
+- [x] `evaluate.ts` (landed 2026-09-13 with three fail-closed changes; see DECISIONS.md 2026-09-13):
 ```ts
 import { RESTRICTION_TYPES, type Restriction, type RestrictionSet, type RestrictionType } from './restrictions.ts';
 import type { SituationalAssessment } from './assessment.ts';
@@ -874,9 +874,9 @@ export function summarize(sa: SituationalAssessment, threshold: number): SaSumma
   return out;
 }
 ```
-- [ ] `viewerMachine.test.ts` first: every transition in the table below, plus "REVOKED absorbs
+- [x] `viewerMachine.test.ts` first: every transition in the table below, plus "REVOKED absorbs
   everything" and "CLOSED absorbs everything".
-- [ ] `viewerMachine.ts`:
+- [x] `viewerMachine.ts` (landed 2026-09-13; `effectiveRestrictions` differs, see the note below):
 ```ts
 import type { ViewerEvent, ViewerState } from './decision.ts';
 import type { PermitResponse } from './protocol.ts';
@@ -930,14 +930,18 @@ export function effectiveRestrictions(original: RestrictionSet, permit: PermitRe
   return { version: 1, restrictions: restrictions.length ? restrictions : original.restrictions };
 }
 ```
-  Note: `effectiveRestrictions` refuses to drop the last restriction (falls back to the original) so
-  a `REMOVE` of everything cannot turn the package into an unrestricted one; document this in the
-  sender prompt copy. The decryption in Stage 3 always uses `pkg.restrictions` (the original), never
-  the effective set.
+  Note (superseded 2026-09-13): the code above falls back to the original set when a `REMOVE` drops
+  every restriction. That conflicted with patent claim 1 step 5(ii) and Fig. 7C step 736, and made
+  Stage 6's Unlock on a one-restriction package a no-op. The landed code returns the empty set,
+  which allows; see DECISIONS.md 2026-09-13. The decryption in Stage 3 always uses
+  `pkg.restrictions` (the original), never the effective set.
 - [ ] `packages/web/src/ss3/audit.ts`: `recordDecision(record: AuditRecord)` keeps the last 500 in
   memory for the measurement screen and POSTs to `/api/packages/:id/events` only the state changes
   (`DISPLAYED`, `CONCEALED`, `REFUSED`), never every tick.
-- [ ] `packages/web/src/ss3/useViewerSession.ts`, the tick loop as a React hook:
+- [ ] `packages/web/src/ss3/useViewerSession.ts`, the tick loop as a React hook. Blocked on Stage 3's
+  `keyGate.ts`. Before building it, read the ordering contract at the top of
+  `core/src/viewerMachine.ts`: the sketch below awaits `release` without re-checking that the session
+  is still live and VISIBLE when it resolves (contract point 3), and must not ship that way.
 ```ts
 import { useEffect, useReducer, useRef, useState } from 'react';
 import {
@@ -1008,7 +1012,7 @@ export function useViewerSession(
 ```
   `summarize` is used by Stage 8's permit-request button, imported here so the hook exposes the last
   assessment summary if Stage 8 prefers to keep it in the hook (add `lastSummary` state then).
-- [ ] Export `evaluate`, `evaluateRestriction`, `countFaces`, `haversineM`, `summarize`,
+- [x] Export `evaluate`, `evaluateRestriction`, `countFaces`, `haversineM`, `summarize`,
   `reduceViewer`, `effectiveRestrictions` from `index.ts`.
 - [ ] Commit: `ss3: evaluation engine, viewer state machine, tick loop (FR-19, FR-20, FR-21, FR-22, FR-23, NFR-02, NFR-09, NFR-21)`.
 

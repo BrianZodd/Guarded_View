@@ -40,6 +40,23 @@ Instructions live in `BLUEPRINT.md`; this file owns the state.
   Not yet verified: a live face count, obstruction, or `inferenceMs` on any phone.
 - `TEST-RECORD.md`: NFR-23 and NFR-24 recorded as pass by inspection; NFR-14 evidence pointer.
 
+**Merged 2026-09-13 (Christopher):** PR #1, SS1 content encryption and decryption
+(`core/src/crypto.ts`, 14 tests). Not yet in: key wrapping, device identity, `web/src/ss1/keyGate.ts`.
+
+**Done 2026-09-13 (Brian + Claude Code, branch `brian/1.3.2-evaluation-engine`)**
+- Stage 5 core half: `core/src/evaluate.ts` (engine, `countFaces`, `haversineM`, `summarize`) and
+  `core/src/viewerMachine.ts` (`reduceViewer`, `effectiveRestrictions`), tests first, exported from
+  `index.ts`. Core tests 31 → 107, all green. The M3 SS3 demo is a named test in
+  `viewerMachine.test.ts`: faces 1, 1, 2, 1 → `CONCEALED → VISIBLE → VISIBLE → CONCEALED → VISIBLE`.
+- The key-ordering contract the Stage 5 hook must satisfy is written at the top of `viewerMachine.ts`.
+- Four blueprint changes, approved by Brian before code (DECISIONS.md 2026-09-13): REMOVE of every
+  restriction now allows (patent 736); bad location accuracy and missing RECORD_SA frames are UNKNOWN;
+  identity and session maximum are checked before the camera.
+- Mutation check by hand: 13 injected bugs in the engine and machine, 12 caught, the survivor
+  equivalent (a type-narrowing guard).
+- `TEST-RECORD.md`: FR-20, FR-21, FR-23, NFR-21, NFR-22 pass; FR-19 partial (SS2 phone half pending).
+- `CLAUDE.md` path line corrected to the `EGN 4952C-001 RI Engineering Design 2` folder name.
+
 **Certificate state (laptop resolved 2026-09-06; phone pending):** `openssl verify` passes and
 Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` on the S23 Ultra
 (README, "HTTPS for the phone") and open `https://10.0.0.191:5173/?demo=ss2` from the phone.
@@ -59,7 +76,13 @@ Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` 
 2. Brian invites the three teammates (command in `README.md`, "Collaborators").
 3. Stage R measurement on the weakest phone with the demo screen (`RESEARCH-notes.md`), Fergie
    recording; refines `FRAME_WIDTH`, the tick interval and `faceScoreThreshold`.
-4. Stages 3, 5, 6, 7 in parallel by owner (Christopher, Brian, Amaurys, Christopher + Brian).
+4. Stage 5 PR: `brian/1.3.2-evaluation-engine` into `main`, CI green, one teammate reviews.
+5. Stage 5, remaining half, **blocked on Stage 3** (`web/src/ss1/keyGate.ts` with `armGate` /
+   `release` / `conceal`, Christopher): `web/src/ss3/useViewerSession.ts` (the tick loop) and
+   `web/src/ss3/audit.ts`. The hook must satisfy the ordering contract in `core/src/viewerMachine.ts`;
+   the blueprint sketch does not yet re-check state after `release` resolves. FR-22, NFR-02 and NFR-09
+   get their test record rows from this half.
+6. Stages 3, 6, 7 in parallel by owner (Christopher, Amaurys, Christopher + Brian).
 
 **Open / needs user** — see [Open items](#open-items).
 
@@ -70,13 +93,16 @@ Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` 
 - Model binaries are gitignored; `npm run models` fetches them.
 - `exactOptionalPropertyTypes` is on: spread optional config keys conditionally.
 - Core uses the `webworker` lib for `crypto` and `TextEncoder` types; never add `dom` to core.
+- After the class folder rename, `node_modules/@guarded-view/*` junctions still pointed at the old
+  path and web/server typecheck failed with "Cannot find module '@guarded-view/core'". `npm install`
+  relinks them (hit 2026-09-13). Any folder move needs the same.
 
-**Git** — branch `main`, tree clean, pushed to `origin` = `https://github.com/BrianZodd/guarded-view`
+**Git** — `main` at PR #1 merge; Stage 5 work on `brian/1.3.2-evaluation-engine`. Remote `origin` = `https://github.com/BrianZodd/guarded-view`
 (private). CI runs on every push and pull request.
 
 ## Blueprint state
 
-Blueprint: `BLUEPRINT.md` — stages 0, 1, 2 done; Stage 4 code landed, phone verification pending; next: Stage 4 phone check, Stage R, then Stages 3, 5, 6, 7 by owner.
+Blueprint: `BLUEPRINT.md` — stages 0, 1, 2 done; Stage 4 code landed, phone verification pending; Stage 3 content crypto merged, key gate pending; Stage 5 core half done 2026-09-13 (hook and audit blocked on Stage 3); next: Stage 5 PR review, Stage 4 phone check, Stage R, Stages 3, 6, 7 by owner.
 
 ## Milestones
 

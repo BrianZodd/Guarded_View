@@ -23,7 +23,7 @@ This repo is a folder inside Brian's school workspace, `Academic_Endeavors/`, wh
 Claude Cowork and holds his real coursework, not a scratch copy. Its `CLAUDE.md` and `README.md` (two
 levels up from the class folder) are in force here and load automatically; the short version:
 
-- Path: `Academic_Endeavors/Academic Workspace/Current Classes/Engineering Design 2/Guarded_View/`.
+- Path: `Academic_Endeavors/Academic Workspace/Current Classes/EGN 4952C-001 RI Engineering Design 2/Guarded_View/`.
   The class folder around it has `01_CourseInfo`, `02_Assignments`, `03_ProgressReports`,
   `04_Project_P18_GuardedView/{01_Requirements,02_Design,03_Reports,04_Reference}`, `05_Research`.
 - **Code lives here. Course deliverables do not.** Weekly reports go in `03_ProgressReports/` as

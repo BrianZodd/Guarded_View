@@ -29,11 +29,11 @@ Fill in as work lands; do not wait for November. Tag the commit or test that pro
 | FR-16 | Decrypt only into recipient device memory | High | SS1 | | | |
 | FR-17 | Record time, requesting party and outcome of every key release request | Medium | SS3/server | | | |
 | FR-18 | Assess surroundings on the recipient's own device before display | High | SS2 | | | |
-| FR-19 | Determine whether anyone other than the recipient can view the screen | High | SS2/SS3 | | | |
-| FR-20 | Display only when every restriction is satisfied | High | SS3 | | | |
-| FR-21 | Withhold when the assessment does not reach a confident result | High | SS3 | | | |
+| FR-19 | Determine whether anyone other than the recipient can view the screen | High | SS2/SS3 | T | `core/src/evaluate.test.ts`: "FR-19, FR-23: two faces under NUM_VIEWERS max 1 is TOO_MANY_FACES", "FR-19: ALLOW_PEOPLE … a second face", "FR-19: MAX_VIEWERS counts the current frame" | partial (2026-09-13): SS3 half passes, a second face in the assessment is refused; SS2 live detection on a phone not yet verified |
+| FR-20 | Display only when every restriction is satisfied | High | SS3 | T | `core/src/evaluate.test.ts`: "FR-20: allows only when every verdict is SATISFIED or ADVISORY", "FR-20, FR-23: one unmet restriction among many withholds display"; `core/src/viewerMachine.test.ts`: "FR-20: VISIBLE is reachable only through an allowing decision" | pass (2026-09-13), engine and state machine |
+| FR-21 | Withhold when the assessment does not reach a confident result | High | SS3 | T | `core/src/evaluate.test.ts`: "FR-21: no face in frame is UNKNOWN NO_FACE", "FR-21: a face below the score threshold …", "FR-21: ALLOWED_LOCATION whose accuracy circle straddles the fence is UNKNOWN", "FR-21, NFR-21: an UNKNOWN verdict alone withholds display" | pass (2026-09-13) |
 | FR-22 | Repeat the assessment at a fixed interval while displayed | High | SS3 | | | |
-| FR-23 | Conceal when a restriction stops being satisfied | High | SS3 | | | |
+| FR-23 | Conceal when a restriction stops being satisfied | High | SS3 | T | `core/src/viewerMachine.test.ts`: "FR-23, Fig. 4 step 428: VISIBLE + DECISION(!allow) -> CONCEALED", "FR-23: a disallowing decision never leaves or produces VISIBLE", "M3 SS3 demo (FR-20, FR-23, NFR-14)" | pass (2026-09-13), decision and state; dropping the key on screen is the Stage 5 hook, pending Stage 3 |
 | FR-24 | Sender can revoke access to delivered content | High | SS1 broker/SS3 | | | |
 | FR-25 | Notify the sender when a viewing attempt is refused | Medium | SS4/server | | | |
 
@@ -61,8 +61,8 @@ Fill in as work lands; do not wait for November. Tag the commit or test that pro
 | NFR-18 | Protect and send in ≤ 4 steps | High | SS4 | D | | |
 | NFR-19 | Refusal reasons in language assuming no technical knowledge | High | SS4 | I | `core/src/describe.ts` | |
 | NFR-20 | First-time recipient can open permitted content without external instruction | Medium | SS4 | D | | |
-| NFR-21 | Conceal whenever the state of the surroundings cannot be determined | High | SS3 | T | | |
-| NFR-22 | Conceal when offline and a check cannot be performed locally | High | SS3 | T | | |
+| NFR-21 | Conceal whenever the state of the surroundings cannot be determined | High | SS3 | T | `core/src/evaluate.test.ts`: "NFR-21: camera permission denied …", "NFR-09, NFR-21: camera stale/obstructed/absent …", "NFR-21: ALLOWED_LOCATION with missing/negative/NaN/infinite accuracy …", "NFR-21: NO_EXT_DISPLAY unsupported …", "NFR-21: RECORD_SA with consent but no captured frame …" | pass (2026-09-13) |
+| NFR-22 | Conceal when offline and a check cannot be performed locally | High | SS3 | T | `core/src/evaluate.test.ts`: "NFR-22: every check runs locally, so being offline changes no verdict" (all nine types, four assessments, online vs offline decisions identical) | pass (2026-09-13): no check needs the network, so offline never skips a check |
 | NFR-23 | Process all camera data on device; never transmit it | High | SS2 | I | `web/src/ss2/browserAssessor.ts`: no network call anywhere in `ss2/`; `frameJpeg` only when `keepFrame` | pass, inspection (2026-09-06) |
 | NFR-24 | Discard camera data immediately after each assessment; retain no images | High | SS2 | I | `web/src/ss2/browserAssessor.ts`: one pass per tick, probe canvas cleared, no frame stored; `frameJpeg` only under RECORD_SA consent | pass, inspection (2026-09-06) |
 | NFR-25 | Retain access decision records no longer than 90 days | Medium | server | T | `server/src/db.test.ts` | pass (2026-09-06) |
