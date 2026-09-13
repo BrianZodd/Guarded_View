@@ -31,6 +31,10 @@ export type {
   FaceObservation,
   LocationAssessment,
   LocationStatus,
+  ObjectAssessment,
+  ObjectDetection,
+  ObjectStatus,
+  ScreenObservation,
   SituationalAssessment,
 } from './assessment.ts';
 export type {
@@ -42,6 +46,7 @@ export type {
   VerdictStatus,
   ViewerEvent,
   ViewerState,
+  ViewerTally,
 } from './decision.ts';
 export type { DeviceIdentity, Jwk, PackageView, ProtectedPackage } from './envelope.ts';
 export type {
@@ -52,10 +57,20 @@ export type {
   PushMessage,
   SaSummary,
   SourceEvent,
+  ViewerTotalReport,
 } from './protocol.ts';
 export { ScriptedAssessor, assessmentWithFaces } from './fakes.ts';
-export { countFaces, evaluate, evaluateRestriction, haversineM, summarize } from './evaluate.ts';
-export { effectiveRestrictions, reduceViewer } from './viewerMachine.ts';
+export {
+  RECORDING_DEVICE_LABELS,
+  countFaces,
+  evaluate,
+  evaluateRestriction,
+  haversineM,
+  startTally,
+  summarize,
+  tallyViewers,
+} from './evaluate.ts';
+export { effectiveRestrictions, isNewRefusal, reduceViewer } from './viewerMachine.ts';
 
 export {
   bindingAad,

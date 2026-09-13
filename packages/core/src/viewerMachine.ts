@@ -1,24 +1,29 @@
-import type { ViewerEvent, ViewerState } from './decision.ts';
+import type { AccessDecision, ViewerEvent, ViewerState } from './decision.ts';
 import type { PermitResponse } from './protocol.ts';
-import type { RestrictionSet } from './restrictions.ts';
+import type { RestrictionSet, RestrictionType } from './restrictions.ts';
 
 /*
  * ORDERING CONTRACT for the component that drives this reducer and the SS1 key gate
  * (`packages/web/src/ss3/useViewerSession.ts`, Stage 5). The reducer is pure and cannot enforce
- * these; whoever wires it to `release` / `conceal` must.
+ * these; whoever wires it to the broker, `release` and `conceal` must.
  *
  * 1. Leaving VISIBLE, for any reason (a disallowing decision, REVOKED, CLOSE, unmount), conceals
- *    first: call `conceal()` to drop the key and plaintext and revoke the object URL, and only then
- *    let the new state become observable (dispatch, render, audit, notify the source).
+ *    first: call `conceal()` to drop the plaintext and revoke the object URL, and only then let the
+ *    new state become observable (dispatch, render, audit, notify the source).
  *    No frame may show content under a state that is not VISIBLE. (FR-23, FR-24, FR-16, NFR-09, NFR-11)
- * 2. Entering VISIBLE releases the key only after the decision that allowed it: evaluate the
- *    current effective set, reduce, and call `release` only when the reduced state is VISIBLE.
- *    Never release speculatively or ahead of the decision. (FR-20, patent claim 1 step 5)
- * 3. `release` is async. When it resolves, re-check that the session is still live and still
- *    VISIBLE under the same effective set; if anything moved meanwhile, conceal and discard the
- *    result instead of showing it. (FR-23, FR-24, NFR-11)
- * 4. Any thrown error in assessment, evaluation or release counts as a disallowing decision.
- *    Doubt conceals. (FR-21, NFR-21)
+ * 2. Entering VISIBLE uses the key only after the decision that allowed it: evaluate the current
+ *    effective set, reduce, and only when the reduced state is VISIBLE fetch the wrapped key from the
+ *    broker (first time only), arm the gate and `release`. The device holds no key before the first
+ *    allowing decision (patent col. 4 ll. 19-22, Fig. 7A 716-718; FR-20, claim 1 step 5).
+ * 3. Key fetch and `release` are async. When they resolve, re-check that the session is still live
+ *    and still VISIBLE under the same effective set; if anything moved meanwhile, conceal and discard
+ *    the result instead of showing it. (FR-23, FR-24, NFR-11)
+ * 4. Any thrown error in assessment, evaluation, key fetch or release counts as a disallowing
+ *    decision. Doubt conceals. (FR-21, NFR-21)
+ * 5. When `isNewRefusal` is true, send REFUSED (726) and PERMIT_REQUEST with the SA summary (728)
+ *    without waiting for the recipient, then dispatch PERMIT_REQUESTED only if the send succeeded.
+ *    Clear the remembered unmet set on entering VISIBLE and on PERMIT_GRANTED; keep it after
+ *    PERMIT_DENIED. (claim 1 step 4, FR-25)
  */
 
 /**
@@ -54,6 +59,17 @@ export function reduceViewer(state: ViewerState, event: ViewerEvent): ViewerStat
       if (event.kind === 'DECISION') return event.decision.allow ? 'VISIBLE' : state;
       return state;
   }
+}
+
+/**
+ * Patent Fig. 7B: a refused decision (724) notifies the source (726) and asks it to remove the unmet
+ * restrictions (728), once per refusal. `state` is the state after reducing `decision`; `lastSent` is
+ * the unmet set last sent to the source, or null. `unmet` is in RESTRICTION_TYPES order on both sides.
+ */
+export function isNewRefusal(state: ViewerState, decision: AccessDecision, lastSent: readonly RestrictionType[] | null): boolean {
+  if (decision.allow || state !== 'CONCEALED') return false;
+  if (lastSent === null || lastSent.length !== decision.unmet.length) return true;
+  return lastSent.some((type, i) => type !== decision.unmet[i]);
 }
 
 /**

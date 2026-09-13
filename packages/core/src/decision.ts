@@ -8,8 +8,7 @@ import type { RestrictionType } from './restrictions.ts';
 export type VerdictStatus =
   | 'SATISFIED' // patent claims 4-11: the condition holds
   | 'UNSATISFIED' // the condition is known not to hold
-  | 'UNKNOWN' // cannot be determined: resolves to conceal (FR-21, NFR-21)
-  | 'ADVISORY'; // declared and shown, not enforced (NO_EXT_RECORDING per SRS 1.2)
+  | 'UNKNOWN'; // cannot be determined: resolves to conceal (FR-21, NFR-21)
 
 export type VerdictReason =
   | 'OK'
@@ -17,17 +16,19 @@ export type VerdictReason =
   | 'CAMERA_UNAVAILABLE'
   | 'NO_FACE'
   | 'TOO_MANY_FACES'
+  | 'VIEWER_LIMIT_REACHED'
   | 'NOT_ALLOWED_PERSON'
   | 'DENIED_PERSON'
   | 'LOCATION_DENIED'
   | 'LOCATION_UNAVAILABLE'
   | 'WRONG_LOCATION'
+  | 'RECORDING_DEVICE'
+  | 'RECORDING_CHECK_UNAVAILABLE'
   | 'EXTERNAL_DISPLAY'
   | 'DISPLAY_UNKNOWN'
   | 'CONSENT_REFUSED'
   | 'NOT_IMPLEMENTED'
-  | 'OFFLINE'
-  | 'ADVISORY_ONLY';
+  | 'OFFLINE';
 
 export interface Verdict {
   type: RestrictionType;
@@ -37,7 +38,7 @@ export interface Verdict {
 
 export interface AccessDecision {
   at: number;
-  /** True only when every verdict is SATISFIED or ADVISORY (FR-20). */
+  /** True only when every verdict is SATISFIED (FR-20, patent claim 1 step 5(i)). */
   allow: boolean;
   verdicts: Verdict[];
   /** Types whose verdict is UNSATISFIED or UNKNOWN, in RESTRICTION_TYPES order. Feeds FR-01. */
@@ -46,18 +47,30 @@ export interface AccessDecision {
   latencyMs: number;
 }
 
+/**
+ * Patent (2), col. 6 ll. 7-17: the running total of people who have viewed this package on this
+ * account, at the same or different times. `lastCount` is the last confident face count, so a rise
+ * is a new viewer. Built by `startTally` and advanced by `tallyViewers` in evaluate.ts.
+ */
+export interface ViewerTally {
+  total: number;
+  lastCount: number;
+}
+
 /** Facts the engine needs that are not sensor data. Supplied by SS1 (identity) and SS3 (session). */
 export interface EvaluationContext {
   /** Authenticated account id of the person holding the device (FR-14). */
   viewerId: string;
-  /** Highest face count seen so far this session, before this tick. Feeds MAX_VIEWERS. */
-  sessionMaxFaces: number;
+  /** The running viewer total before this tick. Feeds MAX_VIEWERS. */
+  viewerTally: ViewerTally;
   /** Whether the recipient agreed to RECORD_SA at open time. undefined when not asked. */
   recordSaConsent?: boolean;
   /** navigator.onLine or equivalent (NFR-22). */
   online: boolean;
   /** Minimum detector score for a face to count. Tuned in Stage R; default 0.5. */
   faceScoreThreshold: number;
+  /** Minimum detector score for a recording device to count (claim 9). Tuned in Stage R; default 0.5. */
+  objectScoreThreshold: number;
 }
 
 /** Figure 4 of the proposal. Content starts CONCEALED and never starts anywhere else. */

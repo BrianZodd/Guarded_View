@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveRestrictions, reduceViewer } from './viewerMachine.ts';
+import { effectiveRestrictions, isNewRefusal, reduceViewer } from './viewerMachine.ts';
 import { evaluate } from './evaluate.ts';
 import { ScriptedAssessor, assessmentWithFaces } from './fakes.ts';
 import type { AccessDecision, EvaluationContext, ViewerEvent, ViewerState } from './decision.ts';
 import type { PermitResponse } from './protocol.ts';
-import type { RestrictionSet } from './restrictions.ts';
+import type { RestrictionSet, RestrictionType } from './restrictions.ts';
 
 const decision = (allow: boolean): AccessDecision => ({
   at: 0,
@@ -124,10 +124,10 @@ describe('effectiveRestrictions: the set evaluated after the sender answers', ()
 });
 
 function ctx(): EvaluationContext {
-  return { viewerId: 'bob@example.com', sessionMaxFaces: 0, online: true, faceScoreThreshold: 0.5 };
+  return { viewerId: 'bob@example.com', viewerTally: { total: 0, lastCount: 0 }, online: true, faceScoreThreshold: 0.5, objectScoreThreshold: 0.5 };
 }
 
-const REQ = { needLocation: false, needDisplay: false, keepFrame: false };
+const REQ = { needLocation: false, needDisplay: false, needObjects: false, keepFrame: false };
 const ONLY_YOU: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }] };
 
 describe('engine and machine together', () => {
@@ -176,5 +176,68 @@ describe('engine and machine together', () => {
     const set = effectiveRestrictions(ONLY_YOU, permit);
     expect(reduceViewer('CONCEALED', { kind: 'DECISION', decision: evaluate(set, assessmentWithFaces(2), ctx(), 0, 0) })).toBe('VISIBLE');
     expect(reduceViewer('VISIBLE', { kind: 'DECISION', decision: evaluate(set, assessmentWithFaces(3), ctx(), 0, 0) })).toBe('CONCEALED');
+  });
+});
+
+describe('isNewRefusal: patent Fig. 7B 724 → 726 → 728 run automatically, once per refusal', () => {
+  const refused = (...unmet: RestrictionType[]): AccessDecision => ({ at: 0, allow: false, verdicts: [], unmet, latencyMs: 0 });
+
+  it('claim 1 step 4: the first refused decision of a session is a new refusal', () => {
+    expect(isNewRefusal('CONCEALED', refused('NUM_VIEWERS'), null)).toBe(true);
+  });
+
+  it('an allowing decision, or any state but CONCEALED, never sends a request', () => {
+    expect(isNewRefusal('VISIBLE', decision(true), null)).toBe(false);
+    for (const s of ['VISIBLE', 'AWAITING_SOURCE_PERMIT', 'REVOKED', 'CLOSED'] as const) {
+      expect(isNewRefusal(s, refused('NUM_VIEWERS'), null)).toBe(false);
+    }
+  });
+
+  it('patent 748: the same unmet set already sent is not sent again', () => {
+    expect(isNewRefusal('CONCEALED', refused('NUM_VIEWERS', 'NO_EXT_DISPLAY'), ['NUM_VIEWERS', 'NO_EXT_DISPLAY'])).toBe(false);
+  });
+
+  it('patent 724: a different unmet set is a new refusal because the situation changed', () => {
+    expect(isNewRefusal('CONCEALED', refused('NUM_VIEWERS'), ['NO_EXT_DISPLAY'])).toBe(true);
+    expect(isNewRefusal('CONCEALED', refused('NUM_VIEWERS', 'NO_EXT_DISPLAY'), ['NUM_VIEWERS'])).toBe(true);
+  });
+
+  it('FR-25, claim 1 steps 4-5: a whole session requests on each new refusal and displays after removal', () => {
+    // Mirrors the hook's rules: send on a new refusal; forget what was sent once content shows or a
+    // permit is granted; keep it after a denial.
+    let state: ViewerState = 'CONCEALED';
+    let permit: PermitResponse | null = null;
+    let lastSent: RestrictionType[] | null = null;
+    const sent: RestrictionType[][] = [];
+    const tick = (faces: number) => {
+      const d = evaluate(effectiveRestrictions(ONLY_YOU, permit), assessmentWithFaces(faces), ctx(), 0, 0);
+      state = reduceViewer(state, { kind: 'DECISION', decision: d });
+      if (state === 'VISIBLE') lastSent = null;
+      if (isNewRefusal(state, d, lastSent)) {
+        sent.push(d.unmet);
+        lastSent = d.unmet;
+        state = reduceViewer(state, { kind: 'PERMIT_REQUESTED' });
+      }
+    };
+
+    tick(2);
+    expect([state, sent.length]).toEqual(['AWAITING_SOURCE_PERMIT', 1]);
+    tick(2);
+    expect(sent).toHaveLength(1);
+
+    state = reduceViewer(state, { kind: 'PERMIT_DENIED' });
+    tick(2);
+    expect([state, sent.length]).toEqual(['CONCEALED', 1]);
+
+    tick(1);
+    expect(state).toBe('VISIBLE');
+    tick(2);
+    expect([state, sent.length]).toEqual(['AWAITING_SOURCE_PERMIT', 2]);
+
+    permit = { decision: 'REMOVE', remove: ['NUM_VIEWERS'] };
+    state = reduceViewer(state, { kind: 'PERMIT_GRANTED', removed: ['NUM_VIEWERS'] });
+    lastSent = null;
+    tick(2);
+    expect([state, sent.length]).toEqual(['VISIBLE', 2]);
   });
 });
