@@ -9,7 +9,7 @@ import { createBrowserAssessor, type BrowserAssessor } from './browserAssessor.t
  */
 
 const TICK_MS = 2000;
-const REQUEST = { needLocation: true, needDisplay: true, keepFrame: false } as const;
+const REQUEST = { needLocation: true, needDisplay: true, needObjects: false, keepFrame: false } as const;
 
 function percentile(sorted: number[], p: number): number | null {
   if (sorted.length === 0) return null;
