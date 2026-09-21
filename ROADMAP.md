@@ -73,7 +73,7 @@ Instructions live in `BLUEPRINT.md`; this file owns the state.
 - The previous session hit the usage limit mid-way through `BLUEPRINT.md`; this session recovered
   it from the transcript and finished the pass.
 
-**Done 2026-09-20 (Brian + Claude Code, branch `brian/1.3.3-session-controller`, stacks on PR #2)**
+**Done 2026-09-20 (Brian + Claude Code, branch `brian/1.3.3-session-controller`, PR #3)**
 - Stage 5 finished: `web/src/ss3/useViewerSession.ts` (the tick loop) and `web/src/ss3/audit.ts`,
   tests first. `packages/web` gained Vitest with jsdom; web tests 0 -> 28, core unchanged at 123.
 - The hook shipped as the blueprint sketch wrote it, with every numbered point of the ordering
@@ -101,12 +101,17 @@ Instructions live in `BLUEPRINT.md`; this file owns the state.
 - Repo hygiene: the 20 September `CLAUDE.md` path correction committed on its own, `dev.log`
   gitignored.
 
-**Teammate state, checked on the remote 2026-09-20:** nothing new since 13 September. PR #2 has been
-open a week with CI green, no review and no comments. Christopher's PR #1 is still his only
-contribution; key wrapping, `keystore.ts` and `keyGate.ts` are open. Amaurys pushed a branch name,
-`amaurys/tls_token_auth_imp`, with no commits on it. Fergie has pushed nothing, so Stage 4's
-`objectDetector.ts` and the screen details are still outstanding. All four are collaborators on the
-repo, so the invite step is done.
+**Merged 2026-09-20:** PR #2 (evaluation engine and state machine) and PR #3 (session controller,
+tick loop, audit), in that order, both into `main`, CI green on the merge commit. Brian's call to
+merge them without a teammate review: PR #2 had been open a week with nobody looking at it and PR #3
+stacked on it, so waiting longer would have stalled Stage 6 as well. The branching model from WBS
+1.5.1 still stands for the next one.
+
+**Teammate state, checked on the remote 2026-09-20:** nothing new since 13 September. Christopher's
+PR #1 is still his only contribution; key wrapping, `keystore.ts` and `keyGate.ts` are open. Amaurys
+pushed a branch name, `amaurys/tls_token_auth_imp`, with no commits on it. Fergie has pushed
+nothing, so Stage 4's `objectDetector.ts` and the screen details are still outstanding. All four are
+collaborators on the repo, so the invite step is done.
 
 **Certificate state (laptop resolved 2026-09-06; phone pending):** `openssl verify` passes and
 Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` on the S23 Ultra
@@ -122,24 +127,21 @@ Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` 
    server 1.
 
 **Next steps, in order**
-1. **Get PR #2 and PR #3 reviewed.** PR #2 has sat a week with CI green and nobody has looked at it;
-   PR #3 stacks on it and must land after it. One other member reviews each. Until they merge, every
-   further SS3 branch stacks on a stack.
-2. Chase the two blocking hand-offs, both a week old with no date: Christopher's `keyGate.ts`,
+1. Chase the two blocking hand-offs, both a week old with no date: Christopher's `keyGate.ts`,
    `keystore.ts` and key wrapping (Stage 3), and Fergie's `objectDetector.ts` plus the `screens`
    array in `display.ts` (Stage 4). Until Stage 3 lands, SS3 runs against its port and the app cannot
    display; until Stage 4 lands, `NO_EXT_RECORDING` and `NO_EXT_DISPLAY` are UNKNOWN and conceal.
    Neither is something for SS3 to work around.
-3. Phone: install `certs/rootCA.pem` on the S23 Ultra, open `https://10.0.0.191:5173/?demo=ss2`,
+2. Phone: install `certs/rootCA.pem` on the S23 Ultra, open `https://10.0.0.191:5173/?demo=ss2`,
    Start -> permission prompt -> face count 1, then 2 with a second person, cover the lens ->
    `obstructed`. Screenshot for the weekly report. That closes Stage 4's verification.
-4. Stage R measurement on the weakest phone with the demo screen (`RESEARCH-notes.md`), Fergie
+3. Stage R measurement on the weakest phone with the demo screen (`RESEARCH-notes.md`), Fergie
    recording; refines `FRAME_WIDTH`, the tick interval and `faceScoreThreshold`, and gives NFR-02 and
    NFR-10 their measured numbers.
-5. Stage 6 (Amaurys) is now unblocked on SS3's side: `useViewerSession` and `audit.ts` are the
+4. Stage 6 (Amaurys) is now unblocked on SS3's side: `useViewerSession` and `audit.ts` are the
    interfaces the viewer screen wires to. Tell him the hook takes the assessor, the API and an
    `unwrap` function, and that there is no ask button.
-6. Stages 3, 7 by owner (Christopher, Christopher + Brian). Stage 8 needs Stages 3, 6 and 7 together.
+5. Stages 3, 7 by owner (Christopher, Christopher + Brian). Stage 8 needs Stages 3, 6 and 7 together.
 
 **Open / needs user** — see [Open items](#open-items).
 
@@ -157,12 +159,12 @@ Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` 
   path and web/server typecheck failed with "Cannot find module '@guarded-view/core'". `npm install`
   relinks them (hit 2026-09-13). Any folder move needs the same.
 
-**Git** — `main` at PR #1 merge; Stage 5 core on `brian/1.3.2-evaluation-engine` (PR #2, open), the session controller on `brian/1.3.3-session-controller` (PR #3, stacks on #2). Remote `origin` = `https://github.com/BrianZodd/guarded-view`
+**Git** — `main` at PR #3 merge, all of Stage 5 in it, CI green. No open pull requests. Remote `origin` = `https://github.com/BrianZodd/guarded-view`
 (private). CI runs on every push and pull request.
 
 ## Blueprint state
 
-Blueprint: `BLUEPRINT.md` — stages 0, 1, 2, 5 done; Stage 4 code landed, phone verification pending; Stage 3 content crypto merged, key wrapping and key gate pending, with SS3 running against a port until it lands; next: PR #2 and PR #3 reviewed and merged, Stage 4 phone check and Fergie's additions, Stage R, Stages 3, 6, 7 by owner.
+Blueprint: `BLUEPRINT.md` — stages 0, 1, 2, 5 done and merged to `main`; Stage 4 code landed, phone verification pending; Stage 3 content crypto merged, key wrapping and key gate pending, with SS3 running against a port until it lands; next: Stage 3 and Stage 4's additions from their owners, Stage 4 phone check, Stage R, Stages 6, 7.
 
 ## Milestones
 
