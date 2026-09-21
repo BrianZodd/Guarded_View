@@ -73,6 +73,41 @@ Instructions live in `BLUEPRINT.md`; this file owns the state.
 - The previous session hit the usage limit mid-way through `BLUEPRINT.md`; this session recovered
   it from the transcript and finished the pass.
 
+**Done 2026-09-20 (Brian + Claude Code, branch `brian/1.3.3-session-controller`, stacks on PR #2)**
+- Stage 5 finished: `web/src/ss3/useViewerSession.ts` (the tick loop) and `web/src/ss3/audit.ts`,
+  tests first. `packages/web` gained Vitest with jsdom; web tests 0 -> 28, core unchanged at 123.
+- The hook shipped as the blueprint sketch wrote it, with every numbered point of the ordering
+  contract marked in the code and a named test for each. The M3 SS3 demo now runs through the hook
+  as well as through the reducer: faces 1, 1, 2, 1 gives `CONCEALED -> VISIBLE -> VISIBLE ->
+  CONCEALED -> VISIBLE`, and the object URL is gone on the concealing tick, not after it.
+- **The Stage 3 blocker was answered rather than waited on** (DECISIONS.md 2026-09-20).
+  `web/src/ss3/keyGate.ts` is SS3's port onto SS1's gate: the blueprint's Stage 3 signatures as a
+  `KeyGate` interface, the four functions re-exported so the hook's call sites are unchanged, and a
+  default that refuses to release. Nothing was written into `ss1/` and Stage 3 is not marked done.
+  When Christopher's file lands, one line in my folder points the default at it and the compiler
+  checks his signatures against the contract.
+- Hand mutation check: 20 injected bugs across the five contract points and the audit module, 17
+  caught. Two rounds; the first caught 16 and the two new tests it prompted (no re-asking after a
+  denial, and a permit arriving mid-release) caught one more and are worth having on their own.
+  The three survivors are equivalent under the current control flow, not gaps:
+  the epoch bump and the epoch/state re-check on a late release are unreachable today, because ticks
+  are sequential and the only external exits from VISIBLE are `REVOKED` and `CLOSE`, which already
+  fail `live()`; they stay as insurance if a non-terminal exit is ever added. Moving `conceal()`
+  below `dispatch()` changes nothing because React batches updates from async code, which the
+  mutation run proved directly: the gate still read `VISIBLE|blob:1` out of the committed DOM.
+- `TEST-RECORD.md`: FR-22, NFR-02, NFR-09 pass; FR-23 and NFR-22 extended; FR-16, FR-17, FR-24,
+  NFR-10, NFR-11, NFR-12 and the rest of FR-25 recorded as partial with the reason. FR-16 and NFR-11
+  are deliberately not a pass: the key path is standing in for Stage 3.
+- Repo hygiene: the 20 September `CLAUDE.md` path correction committed on its own, `dev.log`
+  gitignored.
+
+**Teammate state, checked on the remote 2026-09-20:** nothing new since 13 September. PR #2 has been
+open a week with CI green, no review and no comments. Christopher's PR #1 is still his only
+contribution; key wrapping, `keystore.ts` and `keyGate.ts` are open. Amaurys pushed a branch name,
+`amaurys/tls_token_auth_imp`, with no commits on it. Fergie has pushed nothing, so Stage 4's
+`objectDetector.ts` and the screen details are still outstanding. All four are collaborators on the
+repo, so the invite step is done.
+
 **Certificate state (laptop resolved 2026-09-06; phone pending):** `openssl verify` passes and
 Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` on the S23 Ultra
 (README, "HTTPS for the phone") and open `https://10.0.0.191:5173/?demo=ss2` from the phone.
@@ -83,26 +118,28 @@ Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` 
 2. `openssl verify -CAfile certs/rootCA.pem certs/dev.pem` must print OK (the CA in
    `Cert:\CurrentUser\Root` has thumbprint ending `8C3F`); if not, re-run `npm run certs` from
    Brian's own terminal.
-3. `git status`, `npm run check`, confirm green before touching anything.
+3. `git status`, `npm run check`, confirm green before touching anything. Core is 123 tests, web 28,
+   server 1.
 
 **Next steps, in order**
-1. Phone: install `certs/rootCA.pem` on the S23 Ultra, open `https://10.0.0.191:5173/?demo=ss2`,
-   Start → permission prompt → face count 1, then 2 with a second person, cover the lens →
+1. **Get PR #2 and PR #3 reviewed.** PR #2 has sat a week with CI green and nobody has looked at it;
+   PR #3 stacks on it and must land after it. One other member reviews each. Until they merge, every
+   further SS3 branch stacks on a stack.
+2. Chase the two blocking hand-offs, both a week old with no date: Christopher's `keyGate.ts`,
+   `keystore.ts` and key wrapping (Stage 3), and Fergie's `objectDetector.ts` plus the `screens`
+   array in `display.ts` (Stage 4). Until Stage 3 lands, SS3 runs against its port and the app cannot
+   display; until Stage 4 lands, `NO_EXT_RECORDING` and `NO_EXT_DISPLAY` are UNKNOWN and conceal.
+   Neither is something for SS3 to work around.
+3. Phone: install `certs/rootCA.pem` on the S23 Ultra, open `https://10.0.0.191:5173/?demo=ss2`,
+   Start -> permission prompt -> face count 1, then 2 with a second person, cover the lens ->
    `obstructed`. Screenshot for the weekly report. That closes Stage 4's verification.
-2. Brian invites the three teammates (command in `README.md`, "Collaborators").
-3. Stage R measurement on the weakest phone with the demo screen (`RESEARCH-notes.md`), Fergie
-   recording; refines `FRAME_WIDTH`, the tick interval and `faceScoreThreshold`.
-4. Stage 5 PR #2: `brian/1.3.2-evaluation-engine` into `main`, CI green, one teammate reviews. It now
-   also carries the patent conformance pass; tell Fergie (Stage 4 additions) and Amaurys (no ask
-   button, new compose copy) before they build against the old text.
-5. Stage 5, remaining half, **blocked on Stage 3** (`web/src/ss1/keyGate.ts` with `armGate` /
-   `release` / `conceal`, Christopher): `web/src/ss3/useViewerSession.ts` (the tick loop) and
-   `web/src/ss3/audit.ts`. The hook must satisfy the ordering contract in `core/src/viewerMachine.ts`;
-   the blueprint sketch now marks each contract point. FR-22, NFR-02, NFR-09 and the rest of FR-25 get
-   their test record rows from this half.
-6. Stage 4 additions (Fergie): `objectDetector.ts`, screen details in `display.ts`, EfficientDet model
-   fetch, Stage R questions 6 and 7. Until then `NO_EXT_RECORDING` and `NO_EXT_DISPLAY` conceal.
-7. Stages 3, 6, 7 in parallel by owner (Christopher, Amaurys, Christopher + Brian).
+4. Stage R measurement on the weakest phone with the demo screen (`RESEARCH-notes.md`), Fergie
+   recording; refines `FRAME_WIDTH`, the tick interval and `faceScoreThreshold`, and gives NFR-02 and
+   NFR-10 their measured numbers.
+5. Stage 6 (Amaurys) is now unblocked on SS3's side: `useViewerSession` and `audit.ts` are the
+   interfaces the viewer screen wires to. Tell him the hook takes the assessor, the API and an
+   `unwrap` function, and that there is no ask button.
+6. Stages 3, 7 by owner (Christopher, Christopher + Brian). Stage 8 needs Stages 3, 6 and 7 together.
 
 **Open / needs user** — see [Open items](#open-items).
 
@@ -113,16 +150,19 @@ Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` 
 - Model binaries are gitignored; `npm run models` fetches them.
 - `exactOptionalPropertyTypes` is on: spread optional config keys conditionally.
 - Core uses the `webworker` lib for `crypto` and `TextEncoder` types; never add `dom` to core.
+- `packages/web` tests run under jsdom with its own `vitest.config.ts`; the app's `vite.config.ts`
+  reads the mkcert files and is not used by the test run. Hook tests need
+  `IS_REACT_ACT_ENVIRONMENT` and fake timers that leave `MessageChannel` alone, or React never commits.
 - After the class folder rename, `node_modules/@guarded-view/*` junctions still pointed at the old
   path and web/server typecheck failed with "Cannot find module '@guarded-view/core'". `npm install`
   relinks them (hit 2026-09-13). Any folder move needs the same.
 
-**Git** — `main` at PR #1 merge; Stage 5 work on `brian/1.3.2-evaluation-engine`. Remote `origin` = `https://github.com/BrianZodd/guarded-view`
+**Git** — `main` at PR #1 merge; Stage 5 core on `brian/1.3.2-evaluation-engine` (PR #2, open), the session controller on `brian/1.3.3-session-controller` (PR #3, stacks on #2). Remote `origin` = `https://github.com/BrianZodd/guarded-view`
 (private). CI runs on every push and pull request.
 
 ## Blueprint state
 
-Blueprint: `BLUEPRINT.md` — stages 0, 1, 2 done; Stage 4 code landed, phone verification pending; Stage 3 content crypto merged, key gate pending; Stage 5 core half done and brought into patent conformance 2026-09-13 (hook and audit blocked on Stage 3); next: Stage 5 PR review, Stage 4 phone check, Stage R, Stages 3, 6, 7 by owner.
+Blueprint: `BLUEPRINT.md` — stages 0, 1, 2, 5 done; Stage 4 code landed, phone verification pending; Stage 3 content crypto merged, key wrapping and key gate pending, with SS3 running against a port until it lands; next: PR #2 and PR #3 reviewed and merged, Stage 4 phone check and Fergie's additions, Stage R, Stages 3, 6, 7 by owner.
 
 ## Milestones
 
