@@ -17,6 +17,8 @@ self-document in place, and the commit is their timeline.
 - [2026-09-06 — Server: Node http + ws + node:sqlite, no framework, no BaaS](#2026-09-06--server-node-http--ws--nodesqlite-no-framework-no-baas)
 - [2026-09-06 — Binding: package id and canonical restrictions as AES-GCM AAD](#2026-09-06--binding-package-id-and-canonical-restrictions-as-aes-gcm-aad)
 - [2026-09-06 — Three packages, no testkit package](#2026-09-06--three-packages-no-testkit-package)
+- [2026-09-13 — A sender REMOVE of every restriction allows display](#2026-09-13--a-sender-remove-of-every-restriction-allows-display)
+- [2026-09-13 — Engine fails closed on bad location fixes and missing frames; known facts first](#2026-09-13--engine-fails-closed-on-bad-location-fixes-and-missing-frames-known-facts-first)
 
 ---
 
@@ -97,3 +99,45 @@ server evaluate them (Fig. 6).
 The briefing proposed `core`, `web`, `server`, `testkit`. Tests live inside the package they test and
 the measurement harness is a screen in the web app, so `testkit` was dropped. Fewer packages, fewer
 places for four people to look.
+
+## 2026-09-13 — A sender REMOVE of every restriction allows display
+
+The blueprint's `effectiveRestrictions` fell back to the original set when a `REMOVE` permit dropped
+every restriction, so a package could never become unrestricted. That conflicts with the patent, the
+spec of record: claim 1 step 5(ii) displays content once the restriction is removed by the source,
+and Fig. 7C step 736 displays when the sender allows without a new restriction. It also broke the
+main demo, since Stage 6's Unlock sends `remove: event.unmet` and a package with only `NUM_VIEWERS`
+would have stayed concealed after the sender said yes. Brian's call: an empty effective set, which
+the engine allows. The safety argument is unchanged: the permit only arrives over the sender's
+authenticated channel, the AAD and decryption still bind the original set, and every other path
+still conceals.
+
+## 2026-09-13 — Engine fails closed on bad location fixes and missing frames; known facts first
+
+Three changes to the blueprint's `evaluate.ts`, approved by Brian before code. A location fix with a
+missing, negative or non-finite accuracy radius, or a non-finite coordinate, is `UNKNOWN
+LOCATION_UNAVAILABLE`; the blueprint's `accuracyM ?? 0` read it as a perfect fix and could allow at the
+fence edge (NFR-21). `RECORD_SA` is satisfied only when a non-empty frame was actually captured, not
+just consented to, because `browserAssessor` returns an empty JPEG when `toBlob` fails; otherwise
+`UNKNOWN CAMERA_UNAVAILABLE`. Facts known without a sensor are checked before the camera gate: a viewer
+missing from `ALLOW_PEOPLE`, listed in `DENY_PEOPLE`, or a session already over `MAX_VIEWERS` gets that
+reason instead of `CAMERA_DENIED` or `NO_FACE`. Both conceal, but the recipient (FR-01) and the sender
+reading a permit request see the real reason.
+
+## 2026-09-13 — Patent conformance: restrictions (2), (7), (8) and the automatic permit request
+
+Brian asked for the whole project to follow the patent. A full read of claims 1–24, col. 5–8 and
+Figs. 4 and 7A–7C found four places where the plan did less than the patent says; Brian took the
+recommended option on each. **Restriction (2)** is a running total of people who viewed "at the same
+and/or different times" (col. 6 ll. 7–17), not the session's largest simultaneous count, which
+undercounted A-then-B and reset on reopen; the total now persists per recipient on the server, which
+stores it and never evaluates it. **Restriction (7)** is satisfied only when image analysis finds no
+recording device (claim 9); `ADVISORY` display-without-checking is gone, and EfficientDet-Lite0 from
+the same MediaPipe package looks for `cell phone`, UNKNOWN when it cannot run. **Restriction (8)** is
+satisfied only when external projection is known to be off (claim 10); `screen.isExtended` alone
+missed a closed laptop on a projector, so it now needs exactly one built-in screen, and mirroring,
+which no web API can see, stays a documented limit. **Claim 1 step 4** makes notifying the source (726)
+and requesting removal with the SA information (728) part of the method, so the viewer sends both
+automatically once per refusal instead of waiting for a button. Separately, col. 4 ll. 19–22 moves the
+content key fetch to after the first allowing decision. This supersedes the SRS 1.2 advisory
+treatment of `NO_EXT_RECORDING`; the patent wins under NFR-04.

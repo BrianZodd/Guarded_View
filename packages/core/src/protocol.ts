@@ -14,7 +14,8 @@ import type { LocationAssessment } from './assessment.ts';
  *   GET  /api/packages/:id                                       -> PackageView
  *   POST /api/packages/:id/key                                   -> { wrappedKey } | 403 KeyRefusal
  *   POST /api/packages/:id/revoke  (sender only)                 -> 204
- *   POST /api/packages/:id/events  ViewerEvent                   -> 202  (pushed to sender over WS)
+ *   POST /api/packages/:id/events  SourceEvent                   -> 202  (pushed to sender over WS)
+ *   POST /api/packages/:id/viewers ViewerTotalReport (recipient)  -> 204  (stored as max(old, new))
  *   POST /api/packages/:id/permit  PermitResponse (sender only)  -> 202  (pushed to recipient over WS)
  *   GET  /api/audit                (own records only)            -> { records: AuditRecord[] }
  *   WS   /ws?token=...             server -> client PushMessage
@@ -48,7 +49,15 @@ export interface SaSummary {
   displayExtended?: boolean;
 }
 
-/** Recipient -> server -> sender. `frameJpeg` is base64url and present only under RECORD_SA + consent. */
+/** Recipient -> server. The running viewer total (patent (2)); the server never lets it decrease. */
+export interface ViewerTotalReport {
+  total: number;
+}
+
+/**
+ * Recipient -> server -> sender. `frameJpeg` is base64url and present only under RECORD_SA + consent.
+ * REFUSED is patent 726 and PERMIT_REQUEST is 728; the viewer sends both automatically, once per refusal.
+ */
 export type SourceEvent =
   | { kind: 'REFUSED'; at: number; viewerId: string; unmet: RestrictionType[]; summary: SaSummary }
   | { kind: 'PERMIT_REQUEST'; at: number; viewerId: string; unmet: RestrictionType[]; summary: SaSummary; frameJpeg?: string }

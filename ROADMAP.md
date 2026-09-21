@@ -40,6 +40,39 @@ Instructions live in `BLUEPRINT.md`; this file owns the state.
   Not yet verified: a live face count, obstruction, or `inferenceMs` on any phone.
 - `TEST-RECORD.md`: NFR-23 and NFR-24 recorded as pass by inspection; NFR-14 evidence pointer.
 
+**Merged 2026-09-13 (Christopher):** PR #1, SS1 content encryption and decryption
+(`core/src/crypto.ts`, 14 tests). Not yet in: key wrapping, device identity, `web/src/ss1/keyGate.ts`.
+
+**Done 2026-09-13 (Brian + Claude Code, branch `brian/1.3.2-evaluation-engine`)**
+- Stage 5 core half: `core/src/evaluate.ts` (engine, `countFaces`, `haversineM`, `summarize`) and
+  `core/src/viewerMachine.ts` (`reduceViewer`, `effectiveRestrictions`), tests first, exported from
+  `index.ts`. Core tests 31 → 107, all green. The M3 SS3 demo is a named test in
+  `viewerMachine.test.ts`: faces 1, 1, 2, 1 → `CONCEALED → VISIBLE → VISIBLE → CONCEALED → VISIBLE`.
+- The key-ordering contract the Stage 5 hook must satisfy is written at the top of `viewerMachine.ts`.
+- Four blueprint changes, approved by Brian before code (DECISIONS.md 2026-09-13): REMOVE of every
+  restriction now allows (patent 736); bad location accuracy and missing RECORD_SA frames are UNKNOWN;
+  identity and session maximum are checked before the camera.
+- Mutation check by hand: 13 injected bugs in the engine and machine, 12 caught, the survivor
+  equivalent (a type-narrowing guard).
+- `TEST-RECORD.md`: FR-20, FR-21, FR-23, NFR-21, NFR-22 pass; FR-19 partial (SS2 phone half pending).
+- `CLAUDE.md` path line corrected to the `EGN 4952C-001 RI Engineering Design 2` folder name.
+
+**Done 2026-09-13, evening (patent conformance; Brian asked that the project follow the patent)**
+- Full read of the patent against the plan; four gaps, Brian took the recommended option on each
+  (DECISIONS.md 2026-09-13): `MAX_VIEWERS` is a persisted running total; `NO_EXT_RECORDING` is enforced
+  from object detection, no longer advisory; `NO_EXT_DISPLAY` needs one built-in, non-extended screen;
+  the viewer notifies the sender and asks for removal automatically once per refusal (`isNewRefusal`).
+  The key fetch moves to after the first allowing decision.
+- Core code in `7cd3e7e`; core tests 107 → 123. Hand mutation check on the new rules: 11 bugs, 10
+  caught; the survivor (a missing `isExtended` with one built-in screen passing) got a test in `202e731`.
+- `BLUEPRINT.md` re-read stage by stage: Stage 4 gains `objectDetector.ts`, screen details and the
+  EfficientDet model fetch; Stage 5 replaces the stale engine sketches with pointers to the landed code
+  and has a new hook sketch that marks every ordering-contract point; Stages 6–8 lose the "ask" button,
+  gain `reportViewers` and the `viewer_total` column. `CLAUDE.md` restriction table, `FORGE.md`,
+  `TEST-RECORD.md` (FR-25 partial, new test names) updated.
+- The previous session hit the usage limit mid-way through `BLUEPRINT.md`; this session recovered
+  it from the transcript and finished the pass.
+
 **Certificate state (laptop resolved 2026-09-06; phone pending):** `openssl verify` passes and
 Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` on the S23 Ultra
 (README, "HTTPS for the phone") and open `https://10.0.0.191:5173/?demo=ss2` from the phone.
@@ -59,7 +92,17 @@ Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` 
 2. Brian invites the three teammates (command in `README.md`, "Collaborators").
 3. Stage R measurement on the weakest phone with the demo screen (`RESEARCH-notes.md`), Fergie
    recording; refines `FRAME_WIDTH`, the tick interval and `faceScoreThreshold`.
-4. Stages 3, 5, 6, 7 in parallel by owner (Christopher, Brian, Amaurys, Christopher + Brian).
+4. Stage 5 PR #2: `brian/1.3.2-evaluation-engine` into `main`, CI green, one teammate reviews. It now
+   also carries the patent conformance pass; tell Fergie (Stage 4 additions) and Amaurys (no ask
+   button, new compose copy) before they build against the old text.
+5. Stage 5, remaining half, **blocked on Stage 3** (`web/src/ss1/keyGate.ts` with `armGate` /
+   `release` / `conceal`, Christopher): `web/src/ss3/useViewerSession.ts` (the tick loop) and
+   `web/src/ss3/audit.ts`. The hook must satisfy the ordering contract in `core/src/viewerMachine.ts`;
+   the blueprint sketch now marks each contract point. FR-22, NFR-02, NFR-09 and the rest of FR-25 get
+   their test record rows from this half.
+6. Stage 4 additions (Fergie): `objectDetector.ts`, screen details in `display.ts`, EfficientDet model
+   fetch, Stage R questions 6 and 7. Until then `NO_EXT_RECORDING` and `NO_EXT_DISPLAY` conceal.
+7. Stages 3, 6, 7 in parallel by owner (Christopher, Amaurys, Christopher + Brian).
 
 **Open / needs user** — see [Open items](#open-items).
 
@@ -70,13 +113,16 @@ Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` 
 - Model binaries are gitignored; `npm run models` fetches them.
 - `exactOptionalPropertyTypes` is on: spread optional config keys conditionally.
 - Core uses the `webworker` lib for `crypto` and `TextEncoder` types; never add `dom` to core.
+- After the class folder rename, `node_modules/@guarded-view/*` junctions still pointed at the old
+  path and web/server typecheck failed with "Cannot find module '@guarded-view/core'". `npm install`
+  relinks them (hit 2026-09-13). Any folder move needs the same.
 
-**Git** — branch `main`, tree clean, pushed to `origin` = `https://github.com/BrianZodd/guarded-view`
+**Git** — `main` at PR #1 merge; Stage 5 work on `brian/1.3.2-evaluation-engine`. Remote `origin` = `https://github.com/BrianZodd/guarded-view`
 (private). CI runs on every push and pull request.
 
 ## Blueprint state
 
-Blueprint: `BLUEPRINT.md` — stages 0, 1, 2 done; Stage 4 code landed, phone verification pending; next: Stage 4 phone check, Stage R, then Stages 3, 5, 6, 7 by owner.
+Blueprint: `BLUEPRINT.md` — stages 0, 1, 2 done; Stage 4 code landed, phone verification pending; Stage 3 content crypto merged, key gate pending; Stage 5 core half done and brought into patent conformance 2026-09-13 (hook and audit blocked on Stage 3); next: Stage 5 PR review, Stage 4 phone check, Stage R, Stages 3, 6, 7 by owner.
 
 ## Milestones
 
@@ -94,9 +140,10 @@ The first fall report covers Mon 31 Aug – Sun 6 Sep and is due Mon 7 Sep 2026.
 
 ## Open items
 
-1. **NO_EXT_DISPLAY on Android.** `screen.isExtended` is desktop Chrome only. Current behaviour:
-   unsupported → UNKNOWN → conceal, and the authoring flow warns "desktop only". Alternative:
-   treat unsupported as ADVISORY on mobile. Sponsor's call; raise at the next meeting.
+1. **NO_EXT_DISPLAY on Android.** Neither `screen.isExtended` nor `getScreenDetails()` exists on
+   Android Chrome, so the verdict is UNKNOWN → conceal, and the automatic permit request lets the
+   sender remove it (claim 1 step 5(ii)). Advisory is off the table after the patent pass. Tell the
+   sponsor; mirroring and casting are undetectable from the web on any platform.
 2. **Zero faces.** Current behaviour: no face in frame → UNKNOWN → conceal ("we cannot see you").
    Defensible under FR-21 but will frustrate a recipient who glances away. Tune in Stage R.
 3. **VIEW_TOGETHER deferred.** Tell the sponsor it is authored and bound but never satisfied in
@@ -104,3 +151,5 @@ The first fall report covers Mon 31 Aug – Sun 6 Sep and is due Mon 7 Sep 2026.
 4. **Teammate GitHub usernames** are needed for the invite (README, "Collaborators").
 5. The ED2 course `README.md` in Brian's academic folder still says React Native on mobile.
    Brian to update that sentence himself; it is his file.
+6. **SRS vs build on NO_EXT_RECORDING.** SRS 1.2 called it advisory; the build now enforces it per
+   claim 9. Tell the sponsor at the next meeting.
