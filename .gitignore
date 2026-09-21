@@ -10,3 +10,5 @@ packages/web/public/models/*
 !packages/web/public/models/.gitkeep
 # local sqlite database
 packages/server/data/
+# dev server log from scripts/dev.mjs
+dev.log
