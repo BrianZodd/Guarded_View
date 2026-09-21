@@ -24,22 +24,25 @@ Claude Cowork and holds his real coursework, not a scratch copy. Its `CLAUDE.md`
 levels up from the class folder) are in force here and load automatically; the short version:
 
 - Path: `Academic_Endeavors/Academic Workspace/Current Classes/EGN 4952C-001 RI Engineering Design 2/Guarded_View/`.
-  The class folder around it has `01_CourseInfo`, `02_Assignments`, `03_ProgressReports`,
-  `04_Project_P18_GuardedView/{01_Requirements,02_Design,03_Reports,04_Reference}`, `05_Research`.
-- **Code lives here. Course deliverables do not.** Weekly reports go in `03_ProgressReports/` as
-  `YYYY-MM-DD-Progress-Report-Grp-4.pdf` (date = the Monday of the week reported). Design and report
-  documents for the course go in `04_Project_P18_GuardedView/`. Never save a deliverable at a folder
-  root or in this repo.
+  The class folder around it was flattened on 20 September 2026 and no longer uses ED1's numbered
+  scheme. It now has `Assignments/` (one folder per module), `Course Materials/`, `Weekly Reports/`,
+  `Guarded View Resources/` and this repo. There is no `04_Project_P18_GuardedView/` any more — the
+  whole class is Guarded View, so the wrapper said the same thing twice.
+- **Code lives here. Course deliverables do not.** Weekly reports go in `Weekly Reports/` as
+  `YYYY-MM-DD-Progress-Report-Grp-4.pdf` (date = the Monday of the week reported). Course documents go
+  in `Assignments/` under the module they belong to, with the source .docx, the local render and the
+  submitted PDF kept together. Never save a deliverable at a folder root or in this repo.
 - **Never delete anything in the workspace; ask before moving or renaming in bulk.** Inside this repo
   normal git hygiene applies, but the folders around it are Brian's filing system.
 - ED1 (Summer 2026) is closed and graded: `Academic Workspace/FAU Classes/2026 Summer/Engineering
   Design 1/`. Read from it (SRS, proposal with WBS and milestones, patent, report rubric); never write.
 - The Cowork briefing that started this build is
-  `04_Project_P18_GuardedView/04_Reference/ClaudeCode_BuildBriefing_P18_GuardedView.md`. Where it
+  `Guarded View Resources/ClaudeCode_BuildBriefing_P18_GuardedView.md`. Where it
   disagrees with this file or `DECISIONS.md`, this repo wins; the briefing predates the stack decisions.
-- Anything written as Brian's own submission follows `90_Templates/WritingStyle_Reference.md` at the
-  workspace root: casual first person, plain words, no bullet lists inside prose. Never draft another
-  group member's task description; the course forbids it.
+- Anything written as Brian's own submission follows `Resources/WritingStyle_Reference.md` at the
+  workspace root (that folder was `90_Templates/` until 20 September 2026): casual first person, plain
+  words, no bullet lists inside prose. Never draft another group member's task description; the course
+  forbids it.
 - Brian dictates by voice; read for intent and confirm a mis-heard word only when it changes the action.
 
 ## What this is
@@ -53,8 +56,9 @@ summary of the situation and decides. Doubt always resolves to concealing.
 
 Requirements are FR-01..FR-25 and NFR-01..NFR-25 in the SRS. Requirement text lives in
 `TEST-RECORD.md` here; the SRS PDF and the proposal (WBS, milestones) are in Brian's ED1 folder,
-`Academic Workspace/FAU Classes/2026 Summer/Engineering Design 1/04_Project_P18_GuardedView/`.
-The patent PDF is in that folder's `05_Research/`. **Do not modify anything in the ED1 folder.**
+`Academic Workspace/FAU Classes/2026 Summer/Engineering Design 1/`, under
+`Assignments/Module 8 - Project Design and SRS/` and `Assignments/Module 12 - Main Project Proposal/`.
+The patent PDF is in that folder's `Guarded View Resources/`. **Do not modify anything in the ED1 folder.**
 
 ## Invariants
 
