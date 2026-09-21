@@ -141,3 +141,51 @@ and requesting removal with the SA information (728) part of the method, so the 
 automatically once per refusal instead of waiting for a button. Separately, col. 4 ll. 19–22 moves the
 content key fetch to after the first allowing decision. This supersedes the SRS 1.2 advisory
 treatment of `NO_EXT_RECORDING`; the patent wins under NFR-04.
+
+## 2026-09-20 — SS3 gets a port onto SS1's key gate rather than waiting for it
+
+Stage 5's hook needs `armGate`, `release`, `conceal` and `disarmGate`. Those live in
+`web/src/ss1/keyGate.ts`, which is Christopher's file and is not written; PR #1 merged content
+encryption only. Brian's call was to build the hook anyway and write down how. Four options were on
+the table. Writing `ss1/keyGate.ts` myself puts my code in his path and makes Stage 3 look half
+done, so it was out. Stubbing that same path and deleting it later has the same problem plus a stub
+that gets merged and forgotten. Passing the gate into `useViewerSession` as a ninth parameter works
+but changes the hook's signature away from the blueprint and misrepresents the gate's lifetime: the
+real one is a module singleton because the key and the decrypted buffer are.
+
+What shipped is `web/src/ss3/keyGate.ts`, a port in my folder. It declares a `KeyGate` interface
+holding the blueprint's Stage 3 signatures verbatim, re-exports the four functions so the hook's
+call sites are the sketch unchanged, and carries a default that refuses to release. Three things
+this had to hold to and does. The real gate stays Christopher's: nothing was written into `ss1/`
+and Stage 3 is still open. The hook needs no rewrite when the gate lands: one line in my file
+becomes `import * as ss1 from '../ss1/keyGate.ts'`, and because `KeyGate` is his contract expressed
+as a type, the compiler checks his signatures against the blueprint instead of a reviewer doing it
+by eye. And the ordering contract is provable, in fact more provable than against the real gate: the
+test installs a gate that records every call and can hold a release open, so "leaving VISIBLE
+conceals and drops the object URL before the state change is observable" is asserted by reading the
+committed DOM from inside `conceal()` — it still says VISIBLE when the key is dropped.
+
+The honest cost, recorded in `TEST-RECORD.md` rather than glossed: FR-16 and NFR-11 are **partial**,
+not pass. The hook calls the gate at the right moment; whether the gate actually zeroes the buffer
+and revokes the URL is Stage 3's test and is not written. The default also means the app today
+cannot display anything at all, which is the truth and matches invariant 2.
+
+## 2026-09-20 — Small things Stage 5 left open
+
+`recordDecision` takes the sender function as a second parameter instead of importing a client, so
+`audit.ts` has no transport of its own and the tests need no network fake. It tracks displayed or
+not displayed per package rather than the full viewer state, because only two events ever leave the
+device; that also stops `CONCEALED → AWAITING → CONCEALED` posting a spurious pair. A post is
+recorded optimistically and rolled back if the send rejects, the same shape the hook already uses
+for `reportViewers`, so a slow POST cannot double-send and a failed one is retried on the next
+change. After the sender denies, the same refusal is not sent again: `lastSent` is kept through
+`PERMIT_DENIED` (patent 744–746), so the viewer does not pester someone who just said no.
+
+`packages/web` had no test runner. It now has Vitest with jsdom, matching core, so the hook can be
+driven through a real React render with fake timers; CI picks it up with no workflow change.
+
+One wart left alone rather than fixed quietly. The blueprint hands `performance.now()` to `evaluate`
+as `now`, so `AccessDecision.at` is a monotonic timestamp while `AuditRecord.at` and every
+`SourceEvent.at` are epoch milliseconds. It is correct for `latencyMs` and wrong as a wall-clock
+time. Nothing reads `decision.at` yet; Stage 6 or Stage 7 should settle it before the audit row
+depends on it.

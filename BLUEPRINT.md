@@ -527,6 +527,9 @@ export function disarmGate(): void {
   contentKey = null;
 }
 ```
+- [ ] Point SS3's port at the real gate: in `packages/web/src/ss3/keyGate.ts` replace the `NO_GATE`
+  default with `import * as ss1 from '../ss1/keyGate.ts'`. One line, in Brian's folder; the
+  `KeyGate` interface there is this stage's four signatures, so the compiler checks them.
 - [ ] Commit: `ss1: content encryption with restriction AAD, key wrapping, device identity, key gate (FR-07, FR-08, FR-09, FR-10, FR-14, FR-15, FR-16)`.
 
 **Verification.** `npm test -w packages/core` shows the six crypto tests passing, including the two
@@ -872,159 +875,34 @@ two screens; lid closed on the monitor → one screen with `isInternal: false`.
   transition table, `effectiveRestrictions` (a REMOVE of every restriction yields the empty set, which
   allows; patent 736), `isNewRefusal` (Fig. 7B 724 → 726 → 728), and the ORDERING CONTRACT at the top
   of the file. Stage 3's decryption always uses `pkg.restrictions` (the original), never the effective set.
-- [ ] `packages/web/src/ss3/audit.ts`: `recordDecision(record: AuditRecord)` keeps the last 500 in
-  memory for the measurement screen and POSTs to `/api/packages/:id/events` only the state changes
-  (`DISPLAYED`, `CONCEALED`), never every tick. `REFUSED` and `PERMIT_REQUEST` are sent by the hook.
-- [ ] `packages/web/src/ss3/useViewerSession.ts`, the tick loop as a React hook. Blocked on Stage 3's
-  `keyGate.ts` and `unwrapContentKey`. Every numbered point of the ordering contract is marked below;
-  keep the marks when you build it so a reviewer can check each one.
-```ts
-import { useEffect, useReducer, useRef, useState } from 'react';
-import {
-  evaluate, effectiveRestrictions, hasRestriction, isNewRefusal, reduceViewer, startTally, summarize,
-  tallyViewers, toBase64Url,
-  type AccessDecision, type Assessor, type KeyRefusal, type PackageView, type PermitResponse,
-  type RestrictionType, type SourceEvent, type ViewerEvent, type ViewerState,
-} from '@guarded-view/core';
-import { armGate, conceal, disarmGate, release } from '../ss1/keyGate.ts';
-
-export const TICK_MS = 2000;
-export const DEFAULT_FACE_THRESHOLD = 0.5;
-export const DEFAULT_OBJECT_THRESHOLD = 0.5;
-
-export interface ViewerApi {
-  requestKey(id: string): Promise<string | KeyRefusal>;
-  sendEvent(id: string, event: SourceEvent): Promise<void>;
-  reportViewers(id: string, total: number): Promise<void>;
-}
-
-export interface ViewerSession {
-  state: ViewerState;
-  decision: AccessDecision | null;
-  objectUrl: string | null;
-  /** Every external event (permit, revoke, close) goes through here so leaving VISIBLE conceals first. */
-  send(event: ViewerEvent): void;
-}
-
-export function useViewerSession(
-  pkg: PackageView, assessor: Assessor | null, viewerId: string, recordSaConsent: boolean | undefined,
-  permit: PermitResponse | null, api: ViewerApi, unwrap: (wrapped: string) => Promise<CryptoKey>,
-  onDecision: (d: AccessDecision, state: ViewerState) => void,
-): ViewerSession {
-  const [state, dispatch] = useReducer(reduceViewer, 'CONCEALED');
-  const [decision, setDecision] = useState<AccessDecision | null>(null);
-  const [objectUrl, setObjectUrl] = useState<string | null>(null);
-  // The ref is the source of truth for ordering; React state only mirrors it for rendering.
-  const stateRef = useRef<ViewerState>('CONCEALED');
-  const epoch = useRef(0);
-  const keyArmed = useRef(false);
-  const tally = useRef(startTally(pkg.viewerTotal));
-  const reportedTotal = useRef(pkg.viewerTotal);
-  const lastSent = useRef<readonly RestrictionType[] | null>(null);
-
-  const transition = (event: ViewerEvent): ViewerState => {
-    const prev = stateRef.current;
-    const next = reduceViewer(prev, event);
-    if (prev === 'VISIBLE' && next !== 'VISIBLE') { conceal(); epoch.current += 1; setObjectUrl(null); } // contract 1
-    if (next === 'VISIBLE' && prev !== 'VISIBLE') lastSent.current = null;                                // contract 5
-    if (event.kind === 'PERMIT_GRANTED') lastSent.current = null;                                          // contract 5
-    stateRef.current = next;
-    dispatch(event);
-    return next;
-  };
-
-  const failClosed = (): void => {                                                                         // contract 4
-    if (stateRef.current !== 'VISIBLE') return;
-    transition({ kind: 'DECISION', decision: { at: Date.now(), allow: false, verdicts: [], unmet: [], latencyMs: 0 } });
-  };
-
-  useEffect(() => {
-    if (!assessor) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const set = effectiveRestrictions(pkg.restrictions, permit);
-    const req = {
-      needLocation: hasRestriction(set, 'ALLOWED_LOCATION') !== undefined,
-      needDisplay: hasRestriction(set, 'NO_EXT_DISPLAY') !== undefined,
-      needObjects: hasRestriction(set, 'NO_EXT_RECORDING') !== undefined,
-      keepFrame: hasRestriction(set, 'RECORD_SA') !== undefined && recordSaConsent === true,
-    };
-    const live = () => !cancelled && stateRef.current !== 'REVOKED' && stateRef.current !== 'CLOSED';
-
-    // Ticks run one after another (setTimeout after each finishes), so an async release never overlaps
-    // the next evaluation; external events still arrive through `transition` at any time.
-    const tick = async (): Promise<void> => {
-      try {
-        const startedAt = performance.now();
-        const sa = await assessor.assess(req);
-        if (!live()) return;
-        const d = evaluate(set, sa, {
-          viewerId, viewerTally: tally.current, online: navigator.onLine,
-          faceScoreThreshold: DEFAULT_FACE_THRESHOLD, objectScoreThreshold: DEFAULT_OBJECT_THRESHOLD,
-          ...(recordSaConsent !== undefined ? { recordSaConsent } : {}),
-        }, startedAt, performance.now());
-        tally.current = tallyViewers(tally.current, sa, DEFAULT_FACE_THRESHOLD);
-        if (tally.current.total > reportedTotal.current) {
-          reportedTotal.current = tally.current.total;
-          void api.reportViewers(pkg.id, tally.current.total).catch(() => { reportedTotal.current = pkg.viewerTotal; });
-        }
-        setDecision(d);
-        const wasVisible = stateRef.current === 'VISIBLE';
-        const next = transition({ kind: 'DECISION', decision: d });
-        onDecision(d, next);
-
-        if (next === 'VISIBLE' && !wasVisible) {
-          const mine = epoch.current;
-          if (!keyArmed.current) {                                                                         // contract 2
-            const wrapped = await api.requestKey(pkg.id);
-            if (typeof wrapped !== 'string') { transition({ kind: 'REVOKED' }); return; }
-            armGate(await unwrap(wrapped));
-            keyArmed.current = true;
-          }
-          const url = await release(pkg);
-          if (!live() || epoch.current !== mine || stateRef.current !== 'VISIBLE') { conceal(); return; } // contract 3
-          setObjectUrl(url);
-        }
-
-        if (isNewRefusal(next, d, lastSent.current) && navigator.onLine) {                                // contract 5
-          const summary = summarize(sa, DEFAULT_FACE_THRESHOLD);
-          const at = Date.now();
-          await api.sendEvent(pkg.id, { kind: 'REFUSED', at, viewerId, unmet: d.unmet, summary });
-          await api.sendEvent(pkg.id, {
-            kind: 'PERMIT_REQUEST', at, viewerId, unmet: d.unmet, summary,
-            ...(sa.frameJpeg ? { frameJpeg: toBase64Url(sa.frameJpeg) } : {}),
-          });
-          lastSent.current = d.unmet;
-          if (live() && stateRef.current === 'CONCEALED') transition({ kind: 'PERMIT_REQUESTED' });
-        }
-      } catch {
-        failClosed();
-      } finally {
-        if (live()) timer = setTimeout(() => void tick(), TICK_MS);
-      }
-    };
-    void tick();
-    return () => { cancelled = true; clearTimeout(timer); failClosed(); };
-  }, [assessor, pkg, viewerId, recordSaConsent, permit]);
-
-  useEffect(() => () => { disarmGate(); void assessor?.stop(); }, [assessor]);
-
-  return { state, decision, objectUrl, send: (event) => { transition(event); } };
-}
-```
+- [x] `packages/web/src/ss3/audit.ts`. Landed 2026-09-20. `recordDecision(record, send)` keeps the
+  last 500 records in memory for the measurement screen and posts to `/api/packages/:id/events` only
+  the two changes the sender cares about (`DISPLAYED`, `CONCEALED`), never a per-tick record. The
+  sender function is a second parameter rather than an imported client, so the module has no
+  transport of its own. `REFUSED` and `PERMIT_REQUEST` stay with the hook, which is where the
+  situational summary is. Nine tests in `audit.test.ts`.
+- [x] `packages/web/src/ss3/useViewerSession.ts`. Landed 2026-09-20. `packages/web/src/ss3/useViewerSession.ts`
+  is the reference; the sketch that used to sit here is in git history. It shipped as written except
+  for the key gate import: SS1's `../ss1/keyGate.ts` does not exist yet, so the hook imports the same
+  four functions from `./keyGate.ts`, SS3's port onto that gate, which holds the blueprint's Stage 3
+  signatures and refuses to release until a real gate is installed (DECISIONS.md 2026-09-20). Every
+  numbered point of the ordering contract is marked in the code and has a named test in
+  `useViewerSession.test.ts`; nineteen tests, and the M3 SS3 demo now runs through the hook.
   A `KeyRefusal` after an allowing decision can only mean the package was revoked or the account is
-  not a recipient; both end the session, so the sketch maps it to `REVOKED` and Stage 6 shows the
-  refusal reason from the body. A failed `sendEvent` leaves `lastSent` unchanged, so the next tick
-  retries 726/728; an offline device sends nothing and says so (NFR-22).
+  not a recipient; both end the session, so it maps to `REVOKED` and Stage 6 shows the refusal reason
+  from the body. A failed `sendEvent` leaves `lastSent` unchanged, so the next tick retries 726/728;
+  an offline device sends nothing and says so (NFR-22).
 - [x] Export `evaluate`, `evaluateRestriction`, `countFaces`, `haversineM`, `summarize`,
   `reduceViewer`, `effectiveRestrictions`, `isNewRefusal`, `startTally`, `tallyViewers`,
   `RECORDING_DEVICE_LABELS` from `index.ts`.
-- [ ] Commit: `ss3: tick loop and audit (FR-22, FR-25, NFR-02, NFR-09)`.
+- [x] Commit: `ss3: tick loop and audit (FR-22, FR-25, NFR-02, NFR-09)`.
 
-**Verification.** `npm test -w packages/core`: all evaluate and machine tests pass. A Vitest run is
-the M3 demo for SS3: `ScriptedAssessor([faces(1), faces(1), faces(2), faces(1)])` driven through
-`evaluate` + `reduceViewer` prints `CONCEALED → VISIBLE → VISIBLE → CONCEALED → VISIBLE`. Record
-FR-20, FR-21, FR-23, NFR-21 as **T, pass** in `TEST-RECORD.md`.
+**Verification.** `npm test -w packages/core`: all evaluate and machine tests pass, 123 of them.
+`npm test -w packages/web`: the hook and audit tests pass, 28 of them, under Vitest with jsdom.
+A Vitest run is the M3 demo for SS3: `ScriptedAssessor([faces(1), faces(1), faces(2), faces(1)])`
+gives `CONCEALED → VISIBLE → VISIBLE → CONCEALED → VISIBLE` twice over, once through `evaluate` +
+`reduceViewer` in core and once through the hook with fake timers. Record FR-20, FR-21, FR-22,
+FR-23, NFR-02, NFR-09, NFR-21 as **T, pass** in `TEST-RECORD.md`.
 
 ---
 
