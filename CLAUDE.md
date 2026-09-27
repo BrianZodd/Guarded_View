@@ -1,11 +1,11 @@
 # Guarded View — project memory
 
-Senior design project P18, FAU EGN 4950C Engineering Design 2, Fall 2026, Group 4. Privacy-preserving
+Senior design project P18, FAU EGN 4950C Engineering Design 2, Fall 2026, Group 14 (Group 4 in ED1). Privacy-preserving
 content sharing with situational-awareness access control. Implements **U.S. Patent 11,055,437 B2**
 (Kalva, Kommireddy; assigned to FAU). Sponsor: Dr. Hari Kalva, FAU EECS.
 
 ## Index
-- [Where this repo sits](#where-this-repo-sits) — the Academic Endeavors workspace around it and the rules that come with it.
+- [Where this repo sits](#where-this-repo-sits) — inside the Academic Endeavors umbrella; its rules load too.
 - [What this is](#what-this-is) — one paragraph, and where the requirements live.
 - [Invariants](#invariants) — the non-negotiables. Read before any plan.
 - [Team and ownership](#team-and-ownership) — who owns which subsystem and package folder.
@@ -19,31 +19,10 @@ content sharing with situational-awareness access control. Implements **U.S. Pat
 
 ## Where this repo sits
 
-This repo is a folder inside Brian's school workspace, `Academic_Endeavors/`, which is connected to
-Claude Cowork and holds his real coursework, not a scratch copy. Its `CLAUDE.md` and `README.md` (two
-levels up from the class folder) are in force here and load automatically; the short version:
-
-- Path: `Academic_Endeavors/Academic Workspace/Current Classes/EGN 4952C-001 RI Engineering Design 2/Guarded_View/`.
-  The class folder around it was flattened on 20 September 2026 and no longer uses ED1's numbered
-  scheme. It now has `Assignments/` (one folder per module), `Course Materials/`, `Weekly Reports/`,
-  `Guarded View Resources/` and this repo. There is no `04_Project_P18_GuardedView/` any more — the
-  whole class is Guarded View, so the wrapper said the same thing twice.
-- **Code lives here. Course deliverables do not.** Weekly reports go in `Weekly Reports/` as
-  `YYYY-MM-DD-Progress-Report-Grp-4.pdf` (date = the Monday of the week reported). Course documents go
-  in `Assignments/` under the module they belong to, with the source .docx, the local render and the
-  submitted PDF kept together. Never save a deliverable at a folder root or in this repo.
-- **Never delete anything in the workspace; ask before moving or renaming in bulk.** Inside this repo
-  normal git hygiene applies, but the folders around it are Brian's filing system.
-- ED1 (Summer 2026) is closed and graded: `Academic Workspace/FAU Classes/2026 Summer/Engineering
-  Design 1/`. Read from it (SRS, proposal with WBS and milestones, patent, report rubric); never write.
-- The Cowork briefing that started this build is
-  `Guarded View Resources/ClaudeCode_BuildBriefing_P18_GuardedView.md`. Where it
-  disagrees with this file or `DECISIONS.md`, this repo wins; the briefing predates the stack decisions.
-- Anything written as Brian's own submission follows `Resources/WritingStyle_Reference.md` at the
-  workspace root (that folder was `90_Templates/` until 20 September 2026): casual first person, plain
-  words, no bullet lists inside prose. Never draft another group member's task description; the course
-  forbids it.
-- Brian dictates by voice; read for intent and confirm a mis-heard word only when it changes the action.
+This repo lives inside Brian's school workspace, `Academic_Endeavors/`, which is the Claude Code project
+root for all his coursework. That root `CLAUDE.md` holds the workspace rules (deliverables go in the class
+folder's `Assignments/` and `Weekly Reports/`, never in this repo; never delete; ED1 is read-only; writing
+voice; never draft a teammate's section) and loads alongside this file. Inside this tree, this file wins.
 
 ## What this is
 
