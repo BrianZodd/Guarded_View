@@ -12,3 +12,19 @@ packages/web/public/models/*
 packages/server/data/
 # dev server log from scripts/dev.mjs
 dev.log
+# stray SQLite files (sessions and tokens live here) if the server is started from the repo root
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+# environment files of any flavor; none are needed today
+.env.*
+!.env.example
+# certificates and private keys never belong in git, wherever they end up
+*.pem
+*.key
+# logs and test coverage output
+*.log
+coverage/
+# personal editor settings
+.vscode/
+.idea/
