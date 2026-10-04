@@ -84,7 +84,7 @@ export function SecureRenderer({ state, objectUrl, contentType, send, overlay, a
         />
       ) : (
         <div role="status" className="gv-overlay">
-          {overlay ?? 'Content concealed'}
+          {pageHidden && state === 'VISIBLE' ? 'Hidden while this window is in the background.' : (overlay ?? 'Content concealed')}
         </div>
       )}
     </div>
