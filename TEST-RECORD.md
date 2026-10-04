@@ -66,3 +66,20 @@ Fill in as work lands; do not wait for November. Tag the commit or test that pro
 | NFR-23 | Process all camera data on device; never transmit it | High | SS2 | I | `web/src/ss2/browserAssessor.ts`: no network call anywhere in `ss2/`; `frameJpeg` only when `keepFrame` | pass, inspection (2026-09-06) |
 | NFR-24 | Discard camera data immediately after each assessment; retain no images | High | SS2 | I | `web/src/ss2/browserAssessor.ts`: one pass per tick, probe canvas cleared, no frame stored; `frameJpeg` only under RECORD_SA consent | pass, inspection (2026-09-06) |
 | NFR-25 | Retain access decision records no longer than 90 days | Medium | server | T | `server/src/db.test.ts` | pass (2026-09-06) |
+
+
+## 2026-10-04 — Task 7/8 branch evidence (not merged)
+
+- `packages/web/src/ss1/keyGate.test.ts`: real encryption/decryption, deny and UNKNOWN refuse
+  before decryption, original AAD tamper rejection, owned-buffer clearing, URL revocation,
+  and late-result cancellation on conceal/disarm/re-arm (FR-09, FR-16, FR-21, FR-24, NFR-11).
+- `packages/web/src/ss1/unwrap.test.ts`: RSA-wrapped key becomes non-extractable with decrypt-only
+  usage and works with the allowing gate; malformed wrapped material fails (FR-15, FR-16).
+- `packages/web/src/ss3/useViewerSession.test.ts`: close/revoke during fetch and close during
+  unwrap cannot arm or release; notification payloads contain only control fields.
+- `packages/server/src/notifications.test.ts`: authenticated HTTP plus real WebSocket routing,
+  sender-only responses, recipient isolation, sensor/content rejection, wrapped-key membership
+  and revocation checks, control-only audit rows (FR-14, FR-15, FR-17, FR-24, FR-25, NFR-23).
+- Validation: Node 24.19.0, npm ci, npm run check (all workspace type checks, tests, production
+  build), npm run check-links. The inherited TLS certificate test skips without dev certificates.
+  Browser/phone demonstration, platform keystore and guaranteed memory erasure remain unverified.

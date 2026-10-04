@@ -155,6 +155,7 @@ async function mount(opts: {
   assessor?: Assessor;
   pkg?: PackageView;
   api?: FakeApi;
+  unwrap?: (wrapped: string) => Promise<CryptoKey>;
   permit?: PermitResponse | null;
   recordSaConsent?: boolean | undefined;
   viewerId?: string;
@@ -170,7 +171,7 @@ async function mount(opts: {
     recordSaConsent: opts.recordSaConsent,
     permit: opts.permit ?? null,
     api,
-    unwrap: vi.fn(() => Promise.resolve({} as CryptoKey)),
+    unwrap: opts.unwrap ?? vi.fn(() => Promise.resolve({} as CryptoKey)),
     onDecision: (d, s) => {
       decisions.push(d);
       states.push(s);
@@ -241,6 +242,25 @@ afterEach(async () => {
 });
 
 describe('SS3 viewer session', () => {
+  it.each(['CLOSE', 'REVOKED'] as const)('FR-24: %s during key fetch never arms or decrypts', async kind => {
+    let finish!: (key: string) => void;
+    const api = fakeApi({ requestKey: vi.fn(() => new Promise<string>(resolve => { finish = resolve; })) });
+    const h = await mount({ api });
+    await act(async () => h.session().send({ kind }));
+    finish('late-key');
+    await settle();
+    expect(log.some(item => item === 'gate arm' || item.startsWith('gate release'))).toBe(false);
+  });
+
+  it('FR-24: close during unwrap cannot re-arm the disarmed gate', async () => {
+    let finish!: (key: CryptoKey) => void;
+    const h = await mount({ unwrap: () => new Promise<CryptoKey>(resolve => { finish = resolve; }) });
+    await act(async () => h.session().send({ kind: 'CLOSE' }));
+    finish({} as CryptoKey);
+    await settle();
+    expect(log.some(item => item === 'gate arm' || item.startsWith('gate release'))).toBe(false);
+  });
+
   it('FR-22, NFR-02: the assessment repeats every 2000 ms, inside the 3000 ms ceiling', async () => {
     expect(TICK_MS).toBe(2000);
     expect(TICK_MS).toBeLessThanOrEqual(3000);
@@ -402,15 +422,15 @@ describe('SS3 viewer session', () => {
     expect(kindsSent(h.api)).toEqual(['REFUSED', 'PERMIT_REQUEST', 'REFUSED', 'PERMIT_REQUEST']);
   });
 
-  it('FR-25, NFR-23: the permit request carries the summary and no frame without RECORD_SA consent', async () => {
+  it('FR-25, NFR-23: the permit request contains control fields only', async () => {
     const h = await mount({ assessor: new ScriptedAssessor([assessmentWithFaces(2)]) });
     const call = h.api.sendEvent.mock.calls.find(
       (c: unknown[]) => (c[1] as SourceEvent).kind === 'PERMIT_REQUEST',
     );
     const event = call?.[1] as Extract<SourceEvent, { kind: 'PERMIT_REQUEST' }>;
-    expect(event.summary.faceCount).toBe(2);
+    expect(Object.keys(event).sort()).toEqual(['at', 'kind', 'unmet', 'viewerId']);
     expect(event.unmet).toEqual(['NUM_VIEWERS']);
-    expect(event.frameJpeg).toBeUndefined();
+    expect('frameJpeg' in event).toBe(false);
   });
 
   it('NFR-22: an offline device sends no permit request and stays concealed', async () => {

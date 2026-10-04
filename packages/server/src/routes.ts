@@ -1,4 +1,5 @@
 import { RESTRICTION_TYPES, type AuthVerifyRequest } from '@guarded-view/core';
+import { sourceEvent, respondPermit, requestKey } from './notifications.ts';
 import { register, users } from './accounts.ts';
 import { issueChallenge, verifyAndIssueToken } from './auth.ts';
 import { getPackage, inbox, revoke, upload } from './packages.ts';
@@ -75,10 +76,10 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/packages', access: 'token', handler: upload },
   { method: 'GET', path: '/api/inbox', access: 'token', handler: inbox },
   { method: 'GET', path: '/api/packages/:id', access: 'token', handler: getPackage },
-  { method: 'POST', path: '/api/packages/:id/key', access: 'token', handler: notYet },
+  { method: 'POST', path: '/api/packages/:id/key', access: 'token', handler: requestKey },
   { method: 'POST', path: '/api/packages/:id/revoke', access: 'token', handler: revoke },
-  { method: 'POST', path: '/api/packages/:id/events', access: 'token', handler: notYet },
+  { method: 'POST', path: '/api/packages/:id/events', access: 'token', handler: sourceEvent },
   { method: 'POST', path: '/api/packages/:id/viewers', access: 'token', handler: notYet },
-  { method: 'POST', path: '/api/packages/:id/permit', access: 'token', handler: notYet },
+  { method: 'POST', path: '/api/packages/:id/permit', access: 'token', handler: respondPermit },
   { method: 'GET', path: '/api/audit', access: 'token', handler: notYet },
 ];
