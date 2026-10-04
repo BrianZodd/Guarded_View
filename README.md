@@ -117,3 +117,22 @@ messages name the requirement they serve, for example `core: canonical restricti
 - `BLUEPRINT.md` — the staged build plan with code, per subsystem owner.
 - `TEST-RECORD.md` — the M5 record: every requirement with its verification and result.
 - `ROADMAP.md` — where the build stands right now.
+
+
+## Notification and gate integration
+
+The Task 7/8 branch adds authenticated `POST /api/packages/:id/events`, `/permit` and `/key`
+handlers on top of the backend-stores branch. Events contain only `kind`, `at`, `viewerId` and
+`unmet` (omit `unmet` for DISPLAYED). No sensor summary, frame, content or key is accepted.
+Permit bodies contain `viewerId` and one existing response shape: `{ decision: 'DENY' }`,
+`{ decision: 'REMOVE', remove: [...] }`, or `{ decision: 'REPLACE', restrictions: ... }`.
+Responses are live WebSocket pushes, with `{ delivered: number }` in the 202 response; zero means
+no live socket received it. Audit storage is not an offline delivery queue.
+
+SS3 now calls the real SS1 gate with `release(originalPackage, currentDecision)`. Mount one viewer
+session per package and only one active viewer per device. The existing unwrap callback can call
+`unwrapContentKey(wrapped, devicePrivateKey)` from `web/src/ss1/unwrap.ts`; obtaining that private
+key from the future device keystore is still the caller's responsibility. Never persist content
+keys or plaintext. Conceal clears owned bytes and revokes URLs; disarm drops the key reference.
+Browser-managed memory cannot be guaranteed erased. See DECISIONS.md for the control-only scope
+change from the earlier sensor-summary plan.
