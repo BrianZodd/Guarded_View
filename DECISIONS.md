@@ -189,3 +189,27 @@ as `now`, so `AccessDecision.at` is a monotonic timestamp while `AuditRecord.at`
 `SourceEvent.at` are epoch milliseconds. It is correct for `latencyMs` and wrong as a wall-clock
 time. Nothing reads `decision.at` yet; Stage 6 or Stage 7 should settle it before the audit row
 depends on it.
+
+## 2026-10-04 — The secure renderer is an SS3 component that SS4's viewer mounts
+
+The blueprint has no stage for the renderer; "renders only when `state === 'VISIBLE'`" is one line
+inside Stage 6's `Viewer.tsx` bullet, which is Amaurys's. That rule is the last step of the ordering
+contract, so it now lives next to the hook in `web/src/ss3/SecureRenderer.tsx` and `Viewer.tsx`
+mounts it instead of writing the condition itself. The overlay is the default and the `<img>` only
+exists while the state is VISIBLE with an object URL, so concealing removes it in the same render.
+The renderer never stores or revokes the URL; the hook and the gate own both.
+
+Images only. Showing `text/*` from an object URL without the text passing through React state means
+a sandboxed iframe, where none of the hardening below can reach and selection cannot be stopped.
+That is an open item for Brian, not a quiet choice.
+
+The hardening is cheap on purpose: no drag, no context menu, no selection, no touch callout. A web
+page cannot stop a screenshot, a screen recording or a second camera pointed at the screen, and the
+renderer does not claim to. `NO_EXT_RECORDING` covers the second camera in view; the rest is out of
+reach of any web app and is said so to the sponsor rather than implied.
+
+Page hidden or window blurred: the machine has no event for it and none was added. The renderer
+removes the image at once and sends a disallowing `DECISION`, the existing way out of VISIBLE, so
+the hook conceals and the gate drops the plaintext. The gap: the next tick can allow again while
+the tab is still hidden, decrypting into memory while the renderer keeps the image off screen.
+Closing it properly means the hook skipping `release` while the page is hidden; open item.

@@ -117,6 +117,17 @@ collaborators on the repo, so the invite step is done.
 Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` on the S23 Ultra
 (README, "HTTPS for the phone") and open `https://10.0.0.191:5173/?demo=ss2` from the phone.
 
+**Done 2026-10-04 (Brian + Claude Code, branch `brian/11.3-secure-renderer`)**
+- WBS 11.3: `web/src/ss3/SecureRenderer.tsx`, tests first. The overlay is the default; the `<img>`
+  exists only while the state is VISIBLE with an object URL, so concealing removes it in the same
+  render. No drag, context menu, selection or touch callout; a hidden page or lost focus takes the
+  image off screen and sends a disallowing decision. Images only (DECISIONS.md 2026-10-04).
+- `?demo=ss3` (`RendererDemo.tsx`): scripted faces 1, 1, 2, 1 through the real hook and renderer,
+  with a labelled demo gate that does no decryption. Checked in the desktop browser pane: visible,
+  then concealed and automatically asking the sender on the two-face tick. Screenshots in the ED2
+  folder, `Weekly Reports/Screenshots/2026-10-04/`.
+- Web tests 28 -> 39, core 123 and server 1 unchanged. Hand mutation check: 14 injected bugs in the
+  mount condition, hardening and page-hidden path, 14 caught.
 **Next-session start sequence**
 1. Read the workspace `CLAUDE.md` two folders up (loads automatically), then this file, then
    `BLUEPRINT.md`. `CLAUDE.md` here has "Where this repo sits" for orientation.
@@ -138,8 +149,8 @@ Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` 
 3. Stage R measurement on the weakest phone with the demo screen (`RESEARCH-notes.md`), Fergie
    recording; refines `FRAME_WIDTH`, the tick interval and `faceScoreThreshold`, and gives NFR-02 and
    NFR-10 their measured numbers.
-4. Stage 6 (Amaurys) is now unblocked on SS3's side: `useViewerSession` and `audit.ts` are the
-   interfaces the viewer screen wires to. Tell him the hook takes the assessor, the API and an
+4. Stage 6 (Amaurys) is now unblocked on SS3's side: `useViewerSession`, `audit.ts` and `SecureRenderer` are the
+   interfaces the viewer screen wires to; `Viewer.tsx` mounts `SecureRenderer` rather than rendering the content itself. Tell him the hook takes the assessor, the API and an
    `unwrap` function, and that there is no ask button.
 5. Stages 3, 7 by owner (Christopher, Christopher + Brian). Stage 8 needs Stages 3, 6 and 7 together.
 
@@ -195,3 +206,9 @@ The first fall report covers Mon 31 Aug – Sun 6 Sep and is due Mon 7 Sep 2026.
    Brian to update that sentence himself; it is his file.
 6. **SRS vs build on NO_EXT_RECORDING.** SRS 1.2 called it advisory; the build now enforces it per
    claim 9. Tell the sponsor at the next meeting.
+7. **Text content in the renderer.** Images only today. `text/*` from an object URL needs a
+   sandboxed iframe (no hardening reaches inside it) or decoding into React state (breaks FR-16).
+   Brian to choose, or keep text out of the first release.
+8. **Hidden page keeps plaintext in memory.** The renderer hides and conceals once, but the next tick
+   can release again while the tab is still hidden. Fix in the hook: skip `release` while
+   `document.visibilityState === 'hidden'`.
