@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { authenticate } from './auth.ts';
+import type { Push } from './push.ts';
 
 /**
  * The gateway's front door (WBS 12.1). Every HTTP request is matched to one route, and a route marked
@@ -16,6 +17,8 @@ export interface RouteContext {
   req: IncomingMessage;
   res: ServerResponse;
   db: DatabaseSync;
+  /** Sends a message to an account's open WebSockets (used by routes that notify other devices). */
+  push: Push;
   params: Record<string, string>;
   /** The authenticated account id on `token` routes; null on `public` routes. */
   accountId: string | null;
@@ -106,8 +109,11 @@ function refuse(res: ServerResponse, hadToken: boolean): void {
 /**
  * Builds the request handler for `http.createServer` / `https.createServer` from a route table.
  * Order per request: find the route (404/405), check the token if the route needs one (401), run it.
+ * `getPush` is a function because the WebSocket side can only be attached after the server exists.
  */
-export function createHandler(db: DatabaseSync, routes: Route[]): (req: IncomingMessage, res: ServerResponse) => void {
+export function createHandler(
+  db: DatabaseSync, routes: Route[], getPush: () => Push,
+): (req: IncomingMessage, res: ServerResponse) => void {
   // Compile every path once at startup rather than on every request.
   const table = routes.map(compile);
 
@@ -142,7 +148,7 @@ export function createHandler(db: DatabaseSync, routes: Route[]): (req: Incoming
 
     // Run the handler; an HttpError becomes its status, anything else a generic 500 with no details leaked.
     Promise.resolve()
-      .then(() => route.handler({ req, res, db, params, accountId }))
+      .then(() => route.handler({ req, res, db, push: getPush(), params, accountId }))
       .catch((err: unknown) => {
         if (res.headersSent) return res.end();
         if (err instanceof HttpError) return json(res, err.status, { error: err.message });
