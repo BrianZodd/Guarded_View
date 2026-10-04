@@ -1,11 +1,14 @@
 import { RESTRICTION_TYPES, type AuthVerifyRequest } from '@guarded-view/core';
+import { register, users } from './accounts.ts';
 import { issueChallenge, verifyAndIssueToken } from './auth.ts';
+import { getPackage, inbox, revoke, upload } from './packages.ts';
 import { HttpError, json, readJson, type Handler, type Route } from './router.ts';
 
 /**
  * The route table: every route in protocol.ts's header comment, and whether it needs a token.
- * WBS 12.1 fills in the gateway's own routes (health and the two auth steps). The others are
- * registered now so the gate already guards them, and answer 501 until their task lands.
+ * WBS 12.1 built the gateway's own routes (health and the two auth steps); 12.5 added accounts
+ * (accounts.ts) and 12.2-12.4 the package store and revocation (packages.ts). The rest are
+ * registered so the gate already guards them, and answer 501 until their task lands.
  */
 
 // Account ids are short user-chosen names like "brian"; anything longer is refused before touching the database.
@@ -55,24 +58,25 @@ const verify: Handler = async ({ req, res, db }) => {
   json(res, 200, session);
 };
 
-// nova: 501 for routes owned by later tasks (WBS 12.2-12.6, the Stage 7 key broker) — each task swaps
-// `notYet` for its handler; the path and access level here already match protocol.ts.
+// nova: 501 for routes owned by later tasks (the Stage 7 key broker, viewer totals, WBS 12.6
+// notifications and the audit read) — each task swaps `notYet` for its handler; the path and access
+// level here already match protocol.ts.
 const notYet: Handler = ({ res }) => json(res, 501, { error: 'not implemented yet' });
 
 /** The full table. `access: 'public'` only where protocol.ts says so; everything else needs a Bearer token. */
 export const routes: Route[] = [
   // Open without a token.
   { method: 'GET', path: '/api/health', access: 'public', handler: health },
-  { method: 'POST', path: '/api/identity/register', access: 'public', handler: notYet },
+  { method: 'POST', path: '/api/identity/register', access: 'public', handler: register },
   { method: 'GET', path: '/api/auth/challenge/:id', access: 'public', handler: challenge },
   { method: 'POST', path: '/api/auth/verify', access: 'public', handler: verify },
   // Behind the token gate.
-  { method: 'GET', path: '/api/users', access: 'token', handler: notYet },
-  { method: 'POST', path: '/api/packages', access: 'token', handler: notYet },
-  { method: 'GET', path: '/api/inbox', access: 'token', handler: notYet },
-  { method: 'GET', path: '/api/packages/:id', access: 'token', handler: notYet },
+  { method: 'GET', path: '/api/users', access: 'token', handler: users },
+  { method: 'POST', path: '/api/packages', access: 'token', handler: upload },
+  { method: 'GET', path: '/api/inbox', access: 'token', handler: inbox },
+  { method: 'GET', path: '/api/packages/:id', access: 'token', handler: getPackage },
   { method: 'POST', path: '/api/packages/:id/key', access: 'token', handler: notYet },
-  { method: 'POST', path: '/api/packages/:id/revoke', access: 'token', handler: notYet },
+  { method: 'POST', path: '/api/packages/:id/revoke', access: 'token', handler: revoke },
   { method: 'POST', path: '/api/packages/:id/events', access: 'token', handler: notYet },
   { method: 'POST', path: '/api/packages/:id/viewers', access: 'token', handler: notYet },
   { method: 'POST', path: '/api/packages/:id/permit', access: 'token', handler: notYet },
