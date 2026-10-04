@@ -104,8 +104,8 @@ Instructions live in `BLUEPRINT.md`; this file owns the state.
 **Merged 2026-09-20:** PR #2 (evaluation engine and state machine) and PR #3 (session controller,
 tick loop, audit), in that order, both into `main`, CI green on the merge commit. Brian's call to
 merge them without a teammate review: PR #2 had been open a week with nobody looking at it and PR #3
-stacked on it, so waiting longer would have stalled Stage 6 as well. The branching model from WBS
-1.5.1 still stands for the next one.
+stacked on it, so waiting longer would have stalled Stage 6 as well. From 2026-10-04 that is the
+standing rule: PRs merge on green CI with no review wait (CLAUDE.md, Working rules).
 
 **Teammate state, checked on the remote 2026-09-20:** nothing new since 13 September. Christopher's
 PR #1 is still his only contribution; key wrapping, `keystore.ts` and `keyGate.ts` are open. Amaurys
@@ -128,6 +128,27 @@ Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` 
   folder, `Weekly Reports/Screenshots/2026-10-04/`.
 - Web tests 28 -> 39, core 123 and server 1 unchanged. Hand mutation check: 14 injected bugs in the
   mount condition, hardening and page-hidden path, 14 caught.
+**Done 2026-10-04 (Brian + Claude Code, branch `brian/13.1-e2e-single-device`)**
+- PR #7 (WBS 11.3 renderer) merged to `main`, CI green. From today PRs merge on green CI with no
+  review wait.
+- WBS 13.1, first slice: `?demo=e2e` (`web/src/ss3/E2EDemo.tsx`) runs the real pipeline on one device.
+  It encrypts a bundled sample with AES-256-GCM under `NUM_VIEWERS 1` (restriction set as AAD) and
+  keeps only the ciphertext. The real camera and BlazeFace feed the real hook, and the content is
+  decrypted only after an allowing decision, by the labelled demo gate `web/src/ss3/localKeyGate.ts`
+  (DECISIONS.md 2026-10-04). The status strip shows state, camera status, face count, the last
+  decision's reason, `inferenceMs` and what was sent to the sender.
+- Checked live on the laptop webcam in Chrome: one face shows the photo (`inferenceMs` 10–21);
+  a second face (a photo held up on a phone) gives TOO_MANY_FACES, conceals and asks the sender
+  automatically; a covered lens conceals (via NO_FACE); camera blocked or failing conceals; a
+  background window goes `stale` and conceals. Screenshots in the ED2 folder,
+  `Weekly Reports/Screenshots/2026-10-04/`.
+- Web tests 39 -> 47 (8 local-gate tests); core 123 and server 1 unchanged. Hand mutation check on
+  the local gate: 9 bugs, 8 caught, the survivor equivalent (`canonicalize` validates the set too).
+- Teammate branches since 27 September, none merged: Amaurys pushed `amaurys/12.1-api-gateway`
+  (gateway with TLS and token auth, 27 Sep), `amaurys/10.1-10.2-compose-flow` (composer UI,
+  restriction builder and pre-send summary, 27 Sep, plus an unrelated "game library" commit and its
+  revert on 4 Oct) and `amaurys/12.2-12.5-backend-stores` (identity service, encrypted package store,
+  revocation, routes through the gateway, 4 Oct). Nothing from Christopher or Fergie.
 **Next-session start sequence**
 1. Read the workspace `CLAUDE.md` two folders up (loads automatically), then this file, then
    `BLUEPRINT.md`. `CLAUDE.md` here has "Where this repo sits" for orientation.
@@ -170,12 +191,12 @@ Windows trusts `https://localhost:5173/`. Remaining: install `certs/rootCA.pem` 
   path and web/server typecheck failed with "Cannot find module '@guarded-view/core'". `npm install`
   relinks them (hit 2026-09-13). Any folder move needs the same.
 
-**Git** — `main` at PR #3 merge, all of Stage 5 in it, CI green. No open pull requests. Remote `origin` = `https://github.com/BrianZodd/guarded-view`
+**Git** — `main` at the PR #7 merge (WBS 11.3), CI green; WBS 13.1 is the next PR. Remote `origin` = `https://github.com/BrianZodd/guarded-view`
 (private). CI runs on every push and pull request.
 
 ## Blueprint state
 
-Blueprint: `BLUEPRINT.md` — stages 0, 1, 2, 5 done and merged to `main`; Stage 4 code landed, phone verification pending; Stage 3 content crypto merged, key wrapping and key gate pending, with SS3 running against a port until it lands; next: Stage 3 and Stage 4's additions from their owners, Stage 4 phone check, Stage R, Stages 6, 7.
+Blueprint: `BLUEPRINT.md` — stages 0, 1, 2, 5 done and merged to `main`, plus the SS3 renderer (WBS 11.3) and the single-device slice of Stage 8 (WBS 13.1, `?demo=e2e`); Stage 4 code landed, phone verification pending; Stage 3 content crypto merged, key wrapping and key gate pending, with SS3 running against a port until it lands; next: Stage 3 and Stage 4's additions from their owners, Stage 4 phone check, Stage R, Stages 6, 7.
 
 ## Milestones
 
@@ -211,4 +232,19 @@ The first fall report covers Mon 31 Aug – Sun 6 Sep and is due Mon 7 Sep 2026.
    Brian to choose, or keep text out of the first release.
 8. **Hidden page keeps plaintext in memory.** The renderer hides and conceals once, but the next tick
    can release again while the tab is still hidden. Fix in the hook: skip `release` while
-   `document.visibilityState === 'hidden'`.
+   `document.visibilityState === 'hidden'`. Seen live 2026-10-04: in Chrome a background window stops
+   sending camera frames, so the next tick reads `stale` and conceals anyway; not a guarantee.
+9. **SS2 picks the wrong camera on some laptops (Fergie).** `ss2/camera.ts` asks only for
+   `facingMode: 'user'`; on Brian's laptop that lands on a virtual "Camera Share" device that fails
+   with `NotReadableError`, so the assessor reports `absent` while the real webcam is free. Fix:
+   on `NotReadableError`, try each `videoinput` by `deviceId`. Worked around by picking the real
+   sensor in Chrome's camera setting.
+10. **Covered lens is not reported as `obstructed` (Fergie).** A finger lets enough light through
+    that mean brightness stays above `OBSTRUCTED_LUMA` (20); the content still conceals through
+    NO_FACE. Tune the threshold in Stage R, or accept NO_FACE as the path.
+11. **Stage 8 still needs, before the two-device round trip (M4, 13 Nov):** Stage 3 from Christopher
+    (key wrapping, `ss1/keystore.ts`, `ss1/keyGate.ts`, then the one-line switch in
+    `ss3/keyGate.ts`); Stage 6 from Amaurys merged (`ui/Viewer.tsx` mounting `SecureRenderer`,
+    `SenderPrompt`, `api.ts`; his compose branch is pushed, not merged); Stage 7 merged (his gateway
+    and stores branches, plus Christopher's key release broker and the push channel). Then
+    `localKeyGate.ts` and `?demo=e2e` retire.

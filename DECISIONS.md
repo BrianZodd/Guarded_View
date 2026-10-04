@@ -213,3 +213,25 @@ removes the image at once and sends a disallowing `DECISION`, the existing way o
 the hook conceals and the gate drops the plaintext. The gap: the next tick can allow again while
 the tab is still hidden, decrypting into memory while the renderer keeps the image off screen.
 Closing it properly means the hook skipping `release` while the page is hidden; open item.
+
+## 2026-10-04 — WBS 13.1 starts as a single-device slice
+
+The M4 round trip in BLUEPRINT Stage 8 needs a second device, SS1's gate and the server's key
+broker. As of today Stage 3's gate and key wrapping are not on `main`, and Stage 6's viewer is not
+either; Amaurys has gateway, store and compose branches pushed but unmerged. Waiting would leave
+nothing to show at the Modules 3 and 4 demo, so 13.1 starts with what exists: `?demo=e2e` runs the
+real camera and BlazeFace (SS2), the real engine, machine, tick loop and renderer (SS3), and real
+AES-256-GCM with the restriction set as AAD. The device encrypts a bundled sample on load, keeps only
+the ciphertext, and decrypts only when the hook asks after an allowing decision.
+
+The one stand-in is `web/src/ss3/localKeyGate.ts`, which plays SS1's gate and the broker on one
+device. It is demo-only, labelled on screen, never the default (`keyGate.ts` still refuses), and
+marked `nova:` to be retired when Stages 3 and 7 land. It does not count toward M4; M4 is still the
+two-device round trip.
+
+Found on the way and left with its owner: on Brian's laptop Chrome's default camera is a virtual
+"Camera Share" device that cannot start, and `ss2/camera.ts` asks only for `facingMode: 'user'`, so
+the assessor reports `absent` and the content stays concealed. That is the correct fail-closed
+result, but the real webcam was right there. Fergie's fix: on `NotReadableError`, retry each
+`videoinput` by `deviceId` before giving up. Worked around for the demo by choosing the real sensor in
+Chrome's camera setting.
