@@ -144,6 +144,7 @@ describe('SecureRenderer', () => {
     });
     expect(img()).toBeNull();
     expect(send).toHaveBeenCalledTimes(1);
+    expect(overlay()?.textContent).toBe('Hidden while this window is in the background.');
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
     });
