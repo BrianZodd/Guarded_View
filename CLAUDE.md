@@ -157,8 +157,8 @@ alongside biometrics as ways to identify individuals.
 ## Working rules
 
 - `main` is deployable. Work on branches named `<owner>/<wbs>-<slug>`, e.g. `fergie/1.2.2-face-detector`.
-  Open a pull request; one other member reviews; CI must be green. This is the branching model
-  from WBS 1.5.1 and it is enforced by convention (free private repos cannot enforce it).
+  Open a pull request and merge it once CI is green. Brian's PRs do not wait for a teammate review
+  (his standing call, 2026-10-04); never block on or ask for one.
 - Commit messages: `<area>: <what> (FR-xx, NFR-yy)`. Small commits, one task each. Each commit is
   a line of evidence for that week's progress report.
 - Tests are named after the requirement they prove where one applies.
