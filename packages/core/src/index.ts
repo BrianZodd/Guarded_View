@@ -50,6 +50,7 @@ export type {
 } from './decision.ts';
 export type { DeviceIdentity, Jwk, PackageView, ProtectedPackage } from './envelope.ts';
 export type {
+  AccountEntry,
   AuthVerifyRequest,
   KeyRefusal,
   KeyRefusalReason,

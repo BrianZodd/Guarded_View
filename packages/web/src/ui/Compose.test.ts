@@ -75,6 +75,22 @@ async function type(el: HTMLInputElement | HTMLTextAreaElement, value: string): 
   });
 }
 
+/**
+ * Waits, letting React update, until `check` passes. The account list and the Identity Linker are
+ * asynchronous (the fake makes and imports real RSA keys), so some steps take a moment to settle.
+ */
+async function until(check: () => boolean): Promise<void> {
+  for (let i = 0; i < 300 && !check(); i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+  if (!check()) throw new Error('timed out waiting for the screen to settle');
+}
+
+const peopleLoaded = () => !(container.textContent ?? '').includes('Loading people');
+const linkChecked = () => !(container.textContent ?? '').includes("Checking each person's account");
+
 const currentStep = () => container.querySelector('[aria-current="step"]')?.textContent ?? '';
 
 /** Steps 1 and 2 with a typed message to the given recipients; leaves the flow on step 3. */
@@ -83,11 +99,12 @@ async function fillContentAndRecipients(recipients: string[]): Promise<void> {
   await type(field('Message'), 'Meet at the lab at 5.');
   await type(field('Title'), 'Plans');
   await click(button('Next'));
+  await until(peopleLoaded);
   for (const person of recipients) await click(checkbox(person));
   await click(button('Next'));
 }
 
-describe('compose flow (WBS 10.1, 10.2)', () => {
+describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
   it('NFR-18, FR-02, FR-11, FR-12: content, recipients, restrictions and summary in exactly four steps', async () => {
     const sent: ComposeResult[] = [];
     let done = 0;
@@ -106,6 +123,7 @@ describe('compose flow (WBS 10.1, 10.2)', () => {
 
     // Step 2: the account list without the sender; Next is off until someone is ticked.
     expect(currentStep()).toContain('Recipients');
+    await until(peopleLoaded);
     expect(() => checkbox('amaurys')).toThrow();
     expect(button('Next').disabled).toBe(true);
     await click(checkbox('brian'));
@@ -126,17 +144,25 @@ describe('compose flow (WBS 10.1, 10.2)', () => {
     expect(summary).toContain('Only you may be in front of the screen.');
     expect(summary).toContain('Only brian may open this, and only alone.');
 
+    // The Identity Linker (WBS 10.3) checks the names before Send switches on.
+    await until(linkChecked);
+    expect(container.textContent).toContain('Every person is a registered account with a usable key.');
     await click(button('Send'));
-    expect(sent).toEqual([{
+    expect(sent).toHaveLength(1);
+    const { linked, ...chosen } = sent[0]!;
+    expect(chosen).toEqual({
       title: 'Plans',
       content: { kind: 'text', text: 'Meet at the lab at 5.' },
       recipients: ['brian'],
       restrictions: { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }, { type: 'ALLOW_PEOPLE', people: ['brian'] }] },
-    }]);
+    });
+    // brian's record carries his public key, usable only for wrapping a content key.
+    expect(linked.map((r) => r.id)).toEqual(['brian']);
+    expect(linked[0]!.wrappingKey.usages).toEqual(['wrapKey']);
     expect(done).toBe(1);
   });
 
-  it('without a send function (10.4 and 10.5 not built) the flow stops at the summary with Send off', async () => {
+  it('without a send function (10.4 not built) the flow stops at the summary with Send off', async () => {
     await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {} });
     await fillContentAndRecipients(['christopher']);
     await click(checkbox('No second screen or projector'));
@@ -144,6 +170,21 @@ describe('compose flow (WBS 10.1, 10.2)', () => {
     expect(button('Send').disabled).toBe(true);
     expect(container.textContent).toContain('Sending is switched off in this build');
     expect(container.textContent).toContain('This cannot be shown on a second screen or projector.');
+  });
+
+  it('FR-12: a recipient whose key cannot be used keeps Send off and says who (WBS 10.3)', async () => {
+    const sent: ComposeResult[] = [];
+    // A server answer whose key for brian is not a real RSA key.
+    const api = { users: async () => [{ id: 'brian', wrappingKey: { kty: 'RSA', n: 'AQAB', e: 'AQAB' } }] };
+    await render({ api, self: 'amaurys', onDone: () => {}, onSend: async (r) => { sent.push(r); } });
+    await fillContentAndRecipients(['brian']);
+    await click(button('Only them, alone'));
+    await click(button('Next'));
+    await until(linkChecked);
+    expect(container.textContent).toContain('The key registered for “brian” cannot protect content');
+    expect(button('Send').disabled).toBe(true);
+    await click(button('Send'));
+    expect(sent).toEqual([]);
   });
 
   it('a switched-on restriction with a bad value blocks Next and says why', async () => {

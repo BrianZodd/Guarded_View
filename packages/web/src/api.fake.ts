@@ -1,4 +1,4 @@
-import type { KeyRefusal, PackageView, ProtectedPackage, PushMessage } from '@guarded-view/core';
+import type { AccountEntry, Jwk, KeyRefusal, PackageView, ProtectedPackage, PushMessage } from '@guarded-view/core';
 import type { ApiClient } from './api.ts';
 
 /**
@@ -11,6 +11,23 @@ import type { ApiClient } from './api.ts';
 // WBS 12.5) and GET /api/users once those exist. Only the fake uses these names.
 export const DEMO_ACCOUNT = 'amaurys';
 export const DEMO_USERS = ['amaurys', 'brian', 'christopher', 'fergie'];
+
+// Each stand-in account gets a real RSA-OAEP public key, so the Identity Linker (WBS 10.3) checks
+// fake accounts exactly as it checks real ones. Made once per name per tab: key generation is slow.
+const demoKeys = new Map<string, Promise<Jwk>>();
+
+/** The public half of a fresh RSA-OAEP 2048 key pair for `id`; the private half is thrown away. */
+function demoWrappingKey(id: string): Promise<Jwk> {
+  let key = demoKeys.get(id);
+  if (!key) {
+    key = crypto.subtle
+      .generateKey({ name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['wrapKey', 'unwrapKey'])
+      .then((pair) => crypto.subtle.exportKey('jwk', pair.publicKey))
+      .then((jwk) => jwk as Jwk);
+    demoKeys.set(id, key);
+  }
+  return key;
+}
 
 /** The fake adds one thing to the interface: the packages it was handed, so tests can inspect them. */
 export interface FakeApi extends ApiClient {
@@ -48,8 +65,9 @@ export function createFakeApi(me: string = DEMO_ACCOUNT, accounts: string[] = DE
     // The fake has no identities or tokens, so registering and logging in always succeed.
     async register() {},
     async login() {},
-    async users() {
-      return [...accounts];
+    async users(): Promise<AccountEntry[]> {
+      // Same shape as GET /api/users: every account with its public wrapping key.
+      return Promise.all(accounts.map(async (id) => ({ id, wrappingKey: await demoWrappingKey(id) })));
     },
     async send(pkg) {
       packages.push(pkg);
