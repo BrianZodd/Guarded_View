@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { RestrictionSet } from '@guarded-view/core';
+import type { AccountEntry, RestrictionSet } from '@guarded-view/core';
 import type { ApiClient } from '../api.ts';
 import { ContentStep, contentReady, type ComposeContent } from './ContentStep.tsx';
+import { linkIdentities, type LinkResult, type LinkedRecipient } from './identityLinker.ts';
 import { PreSendSummary } from './PreSendSummary.tsx';
 import { RecipientsStep } from './RecipientsStep.tsx';
 import { RestrictionBuilder } from './RestrictionBuilder.tsx';
@@ -10,8 +11,9 @@ import { buildRestrictionSet, emptyDraft, type RestrictionDraft } from './restri
 /**
  * The sender's authoring flow in exactly four steps (NFR-18): content, recipients, restrictions,
  * review. Steps 1-2 are WBS 10.1 (Composer UI), steps 3-4 are WBS 10.2 (Restriction Builder and
- * pre-send summary). What Send does is passed in, because sealing and uploading the package are
- * WBS 10.4 and 10.5; without it the flow ends at the summary.
+ * pre-send summary). On the review step the Identity Linker (10.3) resolves every name to an account
+ * and key. What Send does is passed in, because sealing the package is WBS 10.4 (the uploader, 10.5,
+ * is `api.http.ts`); without it the flow ends at the summary.
  */
 
 /** Everything the sender chose, handed to `onSend` once the summary is confirmed. */
@@ -20,6 +22,8 @@ export interface ComposeResult {
   content: ComposeContent;
   recipients: string[];
   restrictions: RestrictionSet;
+  /** The recipients resolved by the Identity Linker, each with the key to wrap the content key for. */
+  linked: LinkedRecipient[];
 }
 
 interface ComposeProps {
@@ -41,8 +45,9 @@ export function Compose({ api, self, onDone, onSend }: ComposeProps) {
   const [title, setTitle] = useState('');
   const [recipients, setRecipients] = useState<string[]>([]);
   const [draft, setDraft] = useState<RestrictionDraft>(emptyDraft);
-  const [people, setPeople] = useState<string[] | null>(null);
+  const [accounts, setAccounts] = useState<AccountEntry[] | null>(null);
   const [peopleError, setPeopleError] = useState<string | null>(null);
+  const [link, setLink] = useState<LinkResult | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -50,25 +55,42 @@ export function Compose({ api, self, onDone, onSend }: ComposeProps) {
   useEffect(() => {
     let live = true;
     api.users().then(
-      (ids) => { if (live) setPeople(ids.filter((id) => id !== self).sort()); },
+      (list) => { if (live) setAccounts(list); },
       () => { if (live) setPeopleError('The list of people could not be loaded. Check the connection and try again.'); },
     );
     return () => { live = false; };
   }, [api, self]);
 
+  // The names shown on screen: every account but the sender's own, alphabetical.
+  const people = useMemo(() => accounts?.map((a) => a.id).filter((id) => id !== self).sort() ?? null, [accounts, self]);
+
   // Re-check the restrictions on every edit, so errors and the summary are always current.
   const built = useMemo(() => buildRestrictionSet(draft), [draft]);
+
+  // On the review step, resolve every name to an account and key (WBS 10.3). Re-runs if the sender
+  // goes back and changes anything; a stale answer from an earlier run is ignored.
+  useEffect(() => {
+    setLink(null);
+    if (step !== 3 || !accounts || !built.ok) return;
+    let live = true;
+    linkIdentities(accounts, recipients, built.set).then(
+      (result) => { if (live) setLink(result); },
+      () => { if (live) setLink({ ok: false, problems: ['The recipients could not be checked. Try again.'] }); },
+    );
+    return () => { live = false; };
+  }, [step, accounts, recipients, built]);
 
   // Whether the current step is complete enough to move on.
   const ready = [contentReady(content, title), recipients.length > 0, built.ok, true][step] ?? false;
 
   /** Step 4's button: hand everything to the sender function, then leave the flow. */
   async function send() {
-    if (!onSend || !content || !built.ok) return;
+    // Nothing is handed on unless every name resolved (fail closed).
+    if (!onSend || !content || !built.ok || !link?.ok) return;
     setSending(true);
     setSendError(null);
     try {
-      await onSend({ title: title.trim(), content, recipients, restrictions: built.set });
+      await onSend({ title: title.trim(), content, recipients, restrictions: built.set, linked: link.recipients });
       onDone();
     } catch {
       setSendError('Sending failed. Nothing was sent; try again.');
@@ -104,6 +126,7 @@ export function Compose({ api, self, onDone, onSend }: ComposeProps) {
       {step === 3 && content && built.ok && (
         <PreSendSummary title={title} content={content} recipients={recipients} restrictions={built.set} />
       )}
+      {step === 3 && <LinkStatus link={link} />}
 
       <div className="actions">
         {step === 0
@@ -111,13 +134,26 @@ export function Compose({ api, self, onDone, onSend }: ComposeProps) {
           : <button type="button" className="secondary" disabled={sending} onClick={() => setStep(step - 1)}>Back</button>}
         {step < 3
           ? <button type="button" disabled={!ready} onClick={() => setStep(step + 1)}>Next</button>
-          : <button type="button" disabled={!onSend || sending} onClick={send}>{sending ? 'Sending…' : 'Send'}</button>}
+          : <button type="button" disabled={!onSend || sending || !link?.ok} onClick={send}>{sending ? 'Sending…' : 'Send'}</button>}
       </div>
 
       {step === 3 && !onSend && (
-        <p className="note">Sending is switched off in this build: sealing and uploading the package are WBS 10.4 and 10.5.</p>
+        <p className="note">Sending is switched off in this build: sealing the package is WBS 10.4.</p>
       )}
       {sendError && <p className="bad">{sendError}</p>}
     </main>
   );
+}
+
+/** The Identity Linker's answer on the review step: checking, every problem, or all clear. */
+function LinkStatus({ link }: { link: LinkResult | null }) {
+  if (!link) return <p className="note">Checking each person's account…</p>;
+  if (!link.ok) {
+    return (
+      <ul className="bad" aria-label="Problems with the recipients">
+        {link.problems.map((problem) => <li key={problem}>{problem}</li>)}
+      </ul>
+    );
+  }
+  return <p className="note">Every person is a registered account with a usable key.</p>;
 }

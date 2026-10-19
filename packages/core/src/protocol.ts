@@ -1,5 +1,6 @@
 import type { RestrictionSet, RestrictionType } from './restrictions.ts';
 import type { LocationAssessment } from './assessment.ts';
+import type { Jwk } from './envelope.ts';
 
 /**
  * Server API and WebSocket message shapes. The server stores and routes; it never decides
@@ -26,6 +27,15 @@ export interface AuthVerifyRequest {
   nonce: string;
   /** ECDSA P-256 SHA-256 signature over utf8(nonce), base64url. */
   signature: string;
+}
+
+/**
+ * One entry of GET /api/users: an account and the public RSA-OAEP key a sender wraps content keys
+ * for (BLUEPRINT.md Stage 6 step 4). Signing keys stay on the server; only it checks logins.
+ */
+export interface AccountEntry {
+  id: string;
+  wrappingKey: Jwk;
 }
 
 export type KeyRefusalReason = 'NOT_RECIPIENT' | 'REVOKED' | 'UNKNOWN_PACKAGE';
