@@ -49,6 +49,7 @@ export function openDatabase(path = 'data/guarded-view.sqlite'): DatabaseSync {
       package_id   TEXT NOT NULL REFERENCES packages(id),
       recipient_id TEXT NOT NULL,
       wrapped_key  TEXT NOT NULL,
+      viewer_total INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (package_id, recipient_id)
     );
 
@@ -63,7 +64,22 @@ export function openDatabase(path = 'data/guarded-view.sqlite'): DatabaseSync {
     );
     CREATE INDEX IF NOT EXISTS audit_at ON audit(at);
   `);
+  ensureViewerTotal(db);
+  // The inbox looks packages up by recipient, which the primary key (package first) cannot serve.
+  db.exec('CREATE INDEX IF NOT EXISTS package_recipients_recipient ON package_recipients(recipient_id)');
   return db;
+}
+
+/**
+ * `viewer_total` is the recipient's running viewer total (patent (2), BLUEPRINT.md Stage 7). A database
+ * file created before WBS 12.3 has the table without it, and CREATE TABLE IF NOT EXISTS does not add
+ * columns, so add it here once. Existing rows start at 0, which is "not viewed yet".
+ */
+export function ensureViewerTotal(db: DatabaseSync): void {
+  const columns = db.prepare('PRAGMA table_info(package_recipients)').all() as unknown as { name: string }[];
+  if (!columns.some((c) => c.name === 'viewer_total')) {
+    db.exec('ALTER TABLE package_recipients ADD COLUMN viewer_total INTEGER NOT NULL DEFAULT 0');
+  }
 }
 
 export const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
