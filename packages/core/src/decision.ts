@@ -81,3 +81,203 @@ export interface AuditRecord {
   unmet: RestrictionType[];
   latencyMs: number;
 }
+
+import type { SituationalAssessment } from './assessment.ts';
+import type { RestrictionSet } from './restrictions.ts';
+
+export function evaluateAccess(
+  set: RestrictionSet,
+  assessment: SituationalAssessment,
+  context: EvaluationContext,
+): AccessDecision {
+  const started = performance.now();
+  const verdicts: Verdict[] = [];
+
+  const faces = assessment.camera.faces.filter(
+    (face) => face.score >= context.faceScoreThreshold,
+  );
+
+  for (const restriction of set.restrictions) {
+    switch (restriction.type) {
+      case 'NUM_VIEWERS': {
+        if (assessment.camera.status !== 'ok') {
+          verdicts.push({
+            type: restriction.type,
+            status: 'UNKNOWN',
+            reason:
+              assessment.camera.status === 'denied'
+                ? 'CAMERA_DENIED'
+                : 'CAMERA_UNAVAILABLE',
+          });
+        } else if (faces.length === 0) {
+          verdicts.push({
+            type: restriction.type,
+            status: 'UNSATISFIED',
+            reason: 'NO_FACE',
+          });
+        } else if (faces.length > restriction.max) {
+          verdicts.push({
+            type: restriction.type,
+            status: 'UNSATISFIED',
+            reason: 'TOO_MANY_FACES',
+          });
+        } else {
+          verdicts.push({
+            type: restriction.type,
+            status: 'SATISFIED',
+            reason: 'OK',
+          });
+        }
+        break;
+      }
+
+      case 'NO_EXT_DISPLAY': {
+        const display = assessment.display;
+
+        if (!display || display.status !== 'ok') {
+          verdicts.push({
+            type: restriction.type,
+            status: 'UNKNOWN',
+            reason: 'DISPLAY_UNKNOWN',
+          });
+        } else if (display.isExtended) {
+          verdicts.push({
+            type: restriction.type,
+            status: 'UNSATISFIED',
+            reason: 'EXTERNAL_DISPLAY',
+          });
+        } else {
+          verdicts.push({
+            type: restriction.type,
+            status: 'SATISFIED',
+            reason: 'OK',
+          });
+        }
+        break;
+      }
+
+      case 'ALLOWED_LOCATION': {
+        const location = assessment.location;
+
+        if (!location || location.status !== 'ok') {
+          verdicts.push({
+            type: restriction.type,
+            status: 'UNKNOWN',
+            reason:
+              location?.status === 'denied'
+                ? 'LOCATION_DENIED'
+                : 'LOCATION_UNAVAILABLE',
+          });
+          break;
+        }
+
+        if (location.lat === undefined || location.lon === undefined) {
+          verdicts.push({
+            type: restriction.type,
+            status: 'UNKNOWN',
+            reason: 'LOCATION_UNAVAILABLE',
+          });
+          break;
+        }
+
+        const distance = distanceMeters(
+          location.lat,
+          location.lon,
+          restriction.lat,
+          restriction.lon,
+        );
+
+        if (distance > restriction.radiusM) {
+          verdicts.push({
+            type: restriction.type,
+            status: 'UNSATISFIED',
+            reason: 'WRONG_LOCATION',
+          });
+        } else {
+          verdicts.push({
+            type: restriction.type,
+            status: 'SATISFIED',
+            reason: 'OK',
+          });
+        }
+        break;
+      }
+
+      case 'ALLOW_PEOPLE':
+      case 'DENY_PEOPLE': {
+        // Account identity is meaningful only with one confidently observed viewer (FR-19, FR-21).
+        if (assessment.camera.status !== 'ok') {
+          verdicts.push({ type: restriction.type, status: 'UNKNOWN', reason:
+            assessment.camera.status === 'denied' ? 'CAMERA_DENIED' : 'CAMERA_UNAVAILABLE' });
+        } else if (faces.length === 0) {
+          verdicts.push({ type: restriction.type, status: 'UNKNOWN', reason: 'NO_FACE' });
+        } else if (faces.length > 1) {
+          verdicts.push({ type: restriction.type, status: 'UNSATISFIED', reason: 'TOO_MANY_FACES' });
+        } else if (!context.viewerId.trim()) {
+          verdicts.push({ type: restriction.type, status: 'UNKNOWN', reason: 'NOT_ALLOWED_PERSON' });
+        } else {
+          const listed = restriction.people.includes(context.viewerId);
+          const satisfied = restriction.type === 'ALLOW_PEOPLE' ? listed : !listed;
+          verdicts.push({
+            type: restriction.type,
+            status: satisfied ? 'SATISFIED' : 'UNSATISFIED',
+            reason: satisfied ? 'OK' : restriction.type === 'ALLOW_PEOPLE' ? 'NOT_ALLOWED_PERSON' : 'DENIED_PERSON',
+          });
+        }
+        break;
+      }
+      case 'NO_EXT_RECORDING': {
+        verdicts.push({
+          type: restriction.type,
+          status: 'ADVISORY',
+          reason: 'ADVISORY_ONLY',
+        });
+        break;
+      }
+
+      default: {
+        verdicts.push({
+          type: restriction.type,
+          status: 'UNKNOWN',
+          reason: 'NOT_IMPLEMENTED',
+        });
+        break;
+      }
+    } // End of switch
+  } // End of for loop
+
+  const unmet = verdicts
+    .filter((v) => v.status === 'UNSATISFIED' || v.status === 'UNKNOWN')
+    .map((v) => v.type);
+
+  return {
+    at: Date.now(),
+    allow: verdicts.every(
+      (v) => v.status === 'SATISFIED' || v.status === 'ADVISORY',
+    ),
+    verdicts,
+    unmet,
+    latencyMs: performance.now() - started,
+  };
+}
+
+function distanceMeters(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
+  const earthRadiusM = 6_371_000;
+  const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+
+  const dLat = toRadians(lat2 - lat1);
+  const dLon = toRadians(lon2 - lon1);
+
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) *
+      Math.cos(toRadians(lat2)) *
+      Math.sin(dLon / 2) ** 2;
+
+  return 2 * earthRadiusM * Math.asin(Math.sqrt(a));
+}

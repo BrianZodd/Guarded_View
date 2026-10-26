@@ -1,16 +1,35 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SituationalAssessment } from '@guarded-view/core';
+import {
+  createKeyReleaseGate,
+  type AccessDecision,
+  type EvaluationContext,
+  type RestrictionSet,
+  type SituationalAssessment,
+} from '@guarded-view/core';
 import { createBrowserAssessor, type BrowserAssessor } from './browserAssessor.ts';
 
 /**
  * The M3 demo for SS2 and the Stage R instrument (BLUEPRINT Stage 4). Ticks every 2 s, asks the
  * assessor for everything except a frame, and shows the raw assessment plus running latency
- * percentiles. No content, no keys, no SS3: this screen only proves what the sensors report.
+ * percentiles. Also evaluates restrictions and demonstrates the local M9 gate using an ephemeral demo key.
  */
 
 const TICK_MS = 2000;
 const REQUEST = { needLocation: true, needDisplay: true, keepFrame: false } as const;
+const TEST_RESTRICTIONS: RestrictionSet = {
+  version: 1,
+  restrictions: [
+    { type: 'NUM_VIEWERS', max: 1 },
+    { type: 'NO_EXT_DISPLAY' },
+  ],
+};
 
+const TEST_CONTEXT: EvaluationContext = {
+  viewerId: 'fergie',
+  sessionMaxFaces: 0,
+  online: navigator.onLine,
+  faceScoreThreshold: 0.5,
+};
 function percentile(sorted: number[], p: number): number | null {
   if (sorted.length === 0) return null;
   const idx = Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1);
@@ -25,8 +44,17 @@ function median(sorted: number[]): number | null {
 }
 
 export function AssessorDemo() {
+  const [identityType, setIdentityType] = useState<'ALLOW_PEOPLE' | 'DENY_PEOPLE'>('ALLOW_PEOPLE');
+  const [viewerId, setViewerId] = useState('fergie');
+  const locationCenterRef = useRef<{ lat: number; lon: number } | null>(null);
+  const [keyReleased, setKeyReleased] = useState(false);
+  const gateRef = useRef(createKeyReleaseGate(() => crypto.subtle.generateKey(
+    { name: 'AES-GCM', length: 256 }, false, ['decrypt'],
+  )));
   const [phase, setPhase] = useState<'idle' | 'starting' | 'running'>('idle');
   const [latest, setLatest] = useState<SituationalAssessment | null>(null);
+  const [decision, setDecision] = useState<AccessDecision | null>(null);
+  const [locationTestEnabled, setLocationTestEnabled] = useState(false);
   const [ticks, setTicks] = useState(0);
   const [latencies, setLatencies] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +64,7 @@ export function AssessorDemo() {
 
   useEffect(() => {
     if (phase !== 'running') return;
+    let active = true;
     const id = setInterval(async () => {
       const assessor = assessorRef.current;
       if (!assessor || busyRef.current) return;
@@ -43,16 +72,54 @@ export function AssessorDemo() {
       try {
         const a = await assessor.assess(REQUEST);
         setLatest(a);
+
+        if (!active) return;
+        let restrictions: RestrictionSet = {
+          version: 1,
+          restrictions: [
+            ...TEST_RESTRICTIONS.restrictions,
+            { type: identityType, people: ['fergie'] },
+          ],
+        };
+        if (locationTestEnabled) {
+          if (!locationCenterRef.current && a.location?.status === 'ok' &&
+            a.location.lat !== undefined && a.location.lon !== undefined) {
+            locationCenterRef.current = { lat: a.location.lat, lon: a.location.lon };
+          }
+          // Keep the restriction when location is unavailable so the gate fails closed.
+          const center = locationCenterRef.current ?? { lat: 0, lon: 0 };
+          restrictions = {
+            version: 1,
+            restrictions: [...restrictions.restrictions, {
+              type: 'ALLOWED_LOCATION', ...center, radiusM: 100,
+            }],
+          };
+        }
+        const result = await gateRef.current.assessAndRelease(restrictions, a, {
+          ...TEST_CONTEXT, viewerId, online: navigator.onLine,
+        });
+        if (!active) return;
+        setDecision(result.decision);
+        // Only status enters React state; the ephemeral CryptoKey is dropped after this tick.
+        setKeyReleased(result.key !== null);
         setTicks((n) => n + 1);
         if (a.camera.status === 'ok') setLatencies((xs) => [...xs, a.camera.inferenceMs]);
       } catch (e) {
+        gateRef.current.conceal();
+        if (!active) return;
+        setKeyReleased(false);
+        setDecision(null);
         setError(e instanceof Error ? `${e.name}: ${e.message}` : String(e));
       } finally {
         busyRef.current = false;
       }
     }, TICK_MS);
-    return () => clearInterval(id);
-  }, [phase]);
+    return () => {
+      active = false;
+      clearInterval(id);
+      gateRef.current.conceal();
+    };
+  }, [phase, locationTestEnabled, identityType, viewerId]);
 
   useEffect(() => () => void assessorRef.current?.stop(), []);
 
@@ -70,6 +137,10 @@ export function AssessorDemo() {
   }
 
   async function stop() {
+    gateRef.current.conceal();
+    setKeyReleased(false);
+    setDecision(null);
+    setPhase('idle');
     await assessorRef.current?.stop();
     assessorRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
@@ -90,6 +161,30 @@ export function AssessorDemo() {
       </p>
 
       <section className="card">
+        <strong>14.2 identity and M9 local key gate</strong>
+        <p>Demo account selection; this does not authenticate a user. SS1 broker integration is pending.</p>
+        <label>
+          Account{' '}
+          <select value={viewerId} disabled={phase !== 'idle'} onChange={(e) => setViewerId(e.target.value)}>
+            <option value="fergie">fergie</option>
+            <option value="mallory">mallory</option>
+          </select>
+        </label>{' '}
+        <label>
+          Restriction (list contains fergie){' '}
+          <select value={identityType} disabled={phase !== 'idle'} onChange={(e) =>
+            setIdentityType(e.target.value === 'ALLOW_PEOPLE' ? 'ALLOW_PEOPLE' : 'DENY_PEOPLE')}>
+            <option value="ALLOW_PEOPLE">ALLOW_PEOPLE</option>
+            <option value="DENY_PEOPLE">DENY_PEOPLE</option>
+          </select>
+        </label>
+        <p className={keyReleased ? 'ok' : 'bad'}>
+          {keyReleased ? 'Demo key released under ALLOW' : 'Demo key withheld'}
+        </p>
+        <p>The demo creates a non-extractable AES-GCM key only after all restrictions pass.</p>
+      </section>
+
+      <section className="card">
         <div style={{ marginBlock: '0.5rem' }}>
           {phase !== 'running' ? (
             <button onClick={start} disabled={phase === 'starting' || !window.isSecureContext}>
@@ -98,6 +193,19 @@ export function AssessorDemo() {
           ) : (
             <button onClick={stop}>Stop</button>
           )}
+
+          <button
+            onClick={() => {
+              gateRef.current.conceal();
+              locationCenterRef.current = null;
+              setKeyReleased(false);
+              setDecision(null);
+              setLocationTestEnabled((enabled) => !enabled);
+            }}
+            style={{ marginLeft: '0.5rem' }}
+          >
+            {locationTestEnabled ? 'Disable location test' : 'Enable location test (100 m from first fix)'}
+          </button>
         </div>
         {error && <p className="bad">{error}</p>}
         <video ref={videoRef} playsInline muted hidden={phase === 'idle'} />
@@ -144,7 +252,33 @@ export function AssessorDemo() {
           </tbody>
         </table>
       </section>
+      <section className="card">
+        <strong>Restriction decision</strong>
 
+        {!decision ? (
+          <p>Waiting for assessment...</p>
+        ) : (
+          <>
+            <h2 className={decision.allow ? 'ok' : 'bad'}>
+              {decision.allow ? 'ACCESS ALLOWED' : 'ACCESS REFUSED'}
+            </h2>
+
+            <table>
+              <tbody>
+                {decision.verdicts.map((verdict) => (
+                  <tr key={verdict.type}>
+                    <td>{verdict.type}</td>
+                    <td>{verdict.status}</td>
+                    <td>{verdict.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <p>Decision latency: {decision.latencyMs.toFixed(2)} ms</p>
+          </>
+        )}
+      </section>
       <section className="card">
         <strong>inferenceMs over {latencies.length} ok ticks</strong>
         <table>
