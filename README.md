@@ -107,7 +107,7 @@ gh repo add-collaborator BrianZodd/guarded-view <github-username> --permission p
 ```
 
 Work happens on branches named `<owner>/<wbs>-<slug>` (for example `fergie/1.2.2-face-detector`).
-Open a pull request, one other member reviews, CI must be green, then merge to `main`. Commit
+Open a pull request; once CI is green, merge to `main`. Commit
 messages name the requirement they serve, for example `core: canonical restriction form (FR-09)`.
 
 ## Where to read next

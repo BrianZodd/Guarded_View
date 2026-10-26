@@ -8,6 +8,13 @@ commit. Every path and symbol below was opened or written in this planning pass.
 done and kept here so the executor of any later stage can read the vocabulary. Stage 2 is done
 (2026-09-06); Stage 4's code is in, its phone verification is not.
 
+**Patent conformance pass, 2026-09-13.** Every stage below was re-read against US 11,055,437 B2 (claims
+1–24, col. 5–8, Figs. 4 and 7A–7C) and brought into line; DECISIONS.md 2026-09-13 has the why.
+Restriction (2) is a persisted running total, (7) is enforced by object detection, (8) needs one
+built-in screen, the device holds no content key before the first allowing decision (col. 4
+ll. 19–22), and 726/728 fire automatically on every new refusal (claim 1 step 4). Where the text below
+and the landed core code disagree, the code in `packages/core/src/` wins.
+
 **Goal.** A working Guarded View that demonstrates the patented method end to end on two physical
 devices by Fri 13 Nov 2026 (M4), with every SRS requirement recorded by Fri 27 Nov 2026 (M5).
 
@@ -34,8 +41,13 @@ Christopher (broker) with Brian (server shell) · Stages 8–10 Brian coordinati
 contributing. WBS lines from the proposal are named in each stage for the Planner and the weekly
 report.
 
-**Non-goals.** Face recognition. Detecting recording devices (a stretch note sits in Stage 4). Second
-device per account. Offline operation. Audio. Anything the patent allows that the SRS does not require.
+**Non-goals.** Face recognition (so `VIEW_TOGETHER` stays deferred and identity is by account). Second
+device per account. Offline operation. Audio. The patent's optional embodiments the claims do not
+need: server-side evaluation (Fig. 6), social-network friend lists (claim 3), noise-level checks.
+
+**The patent is the spec of record (NFR-04).** Every restriction type is evaluated the way col. 5–8
+and claims 4–11 describe, within what a browser can sense; where a sensor cannot answer, the verdict
+is UNKNOWN and the source can still remove the restriction (claim 1 step 5(ii)). Nothing is advisory.
 
 ---
 
@@ -50,19 +62,30 @@ Stages 2–3. Findings go to `RESEARCH-notes.md` at the repo root with the same 
    tick interval in Stage 5 (NFR-01, NFR-02).
 2. Battery: percent drop over 60 minutes of the Stage 4 demo page running the tick loop, screen on,
    Android battery stats. Refines the tick interval (NFR-03). If over 10%, try 3000 ms and 320×240.
-3. `screen.isExtended` availability on each team phone and laptop browser. Refines Stage 5's
-   `NO_EXT_DISPLAY` handling and the ROADMAP open item.
+3. `screen.isExtended` and `getScreenDetails()` (with `isInternal` per screen) on each team phone and
+   laptop browser, with the lid open, with an extended monitor, with a mirrored monitor, and with the
+   lid closed on an external monitor. Record what each reports. Refines Stage 4's `display.ts` and the
+   ROADMAP open item (claim 10).
 4. Face score distribution: with one person at 40–70 cm, and with a second person at the frame edge,
    record `detections[i].categories[0].score`. Refines `faceScoreThreshold` (default 0.5) in Stage 5
    (NFR-07, NFR-08).
 5. Zero-face frequency: how often a single seated viewer produces 0 detections in 100 ticks. Refines
-   the zero-face rule (currently UNKNOWN → conceal). If above 5%, add a one-tick grace in Stage 5.
+   the zero-face rule (UNKNOWN → conceal; col. 8 ll. 5–16 counts people "attempting to view", and an
+   empty frame is not one). If above 5%, add a one-tick grace in Stage 5.
+6. Recording-device detection (claim 9): EfficientDet-Lite0 latency per pass on the weakest phone,
+   battery with both detectors running, and the `cell phone` score for a phone held 1–2 m behind the
+   viewer, lying on a desk, and absent (20 frames each). Confirm the model's label string is exactly
+   `cell phone`. Refines `RECORDING_DEVICE_LABELS` and `objectScoreThreshold` (default 0.5) (NFR-01,
+   NFR-03, NFR-07, NFR-08).
+7. Running viewer total (restriction (2)): over 100 ticks of one seated viewer, how often the
+   confident face count rises spuriously (1 → 2 → 1 flicker). Each rise adds a viewer. If it happens,
+   raise `faceScoreThreshold` for the tally or require two consecutive ticks before counting.
 
 **How.** Stage 4's `AssessorDemo` screen prints the numbers; Fergie records them in a table with the
 device model, Chrome version and date. Evidence-shaped questions (none open right now) would go to a
 `nova-research` run instead.
 
-**Verification.** `RESEARCH-notes.md` has a filled table for questions 1–5 with device names and dates.
+**Verification.** `RESEARCH-notes.md` has a filled table for questions 1–7 with device names and dates.
 
 ---
 
@@ -110,28 +133,32 @@ describeUnmet(r: Restriction, reason: string): string          // FR-01, NFR-19
 - Done: `packages/core/src/assessment.ts`, `decision.ts`, `envelope.ts`, `protocol.ts`, `index.ts`.
 - Create: `packages/core/src/fakes.ts`, `packages/core/src/fakes.test.ts`.
 
-**Interfaces (done, quoted so later stages have them)**
+**Interfaces (done; amended 2026-09-13 for patent conformance; quoted so later stages have them)**
 ```ts
 // assessment.ts
 interface SituationalAssessment { at: number; camera: CameraAssessment; location?: LocationAssessment;
-                                  display?: DisplayAssessment; frameJpeg?: Uint8Array }
+                                  display?: DisplayAssessment; objects?: ObjectAssessment; frameJpeg?: Uint8Array }
 interface CameraAssessment { status: 'ok'|'denied'|'absent'|'obstructed'|'stale'; faces: FaceObservation[];
                              frame: {width:number;height:number}; inferenceMs: number }
 interface FaceObservation { score: number; box: {x:number;y:number;w:number;h:number} }
 interface LocationAssessment { status: 'ok'|'denied'|'unavailable'|'unsupported'; lat?; lon?; accuracyM? }
-interface DisplayAssessment { status: 'ok'|'unsupported'|'denied'; isExtended?: boolean }
-interface AssessmentRequest { needLocation: boolean; needDisplay: boolean; keepFrame: boolean }
+interface DisplayAssessment { status: 'ok'|'unsupported'|'denied'; isExtended?: boolean;
+                              screens?: { isInternal: boolean }[] }            // claim 10
+interface ObjectAssessment { status: 'ok'|'unavailable'; detections: { label: string; score: number }[] } // claim 9
+interface AssessmentRequest { needLocation: boolean; needDisplay: boolean; needObjects: boolean; keepFrame: boolean }
 interface Assessor { assess(req: AssessmentRequest): Promise<SituationalAssessment>; stop(): Promise<void> }
 
 // decision.ts
-type VerdictStatus = 'SATISFIED'|'UNSATISFIED'|'UNKNOWN'|'ADVISORY'
-type VerdictReason = 'OK'|'CAMERA_DENIED'|'CAMERA_UNAVAILABLE'|'NO_FACE'|'TOO_MANY_FACES'|'NOT_ALLOWED_PERSON'
-  |'DENIED_PERSON'|'LOCATION_DENIED'|'LOCATION_UNAVAILABLE'|'WRONG_LOCATION'|'EXTERNAL_DISPLAY'
-  |'DISPLAY_UNKNOWN'|'CONSENT_REFUSED'|'NOT_IMPLEMENTED'|'OFFLINE'|'ADVISORY_ONLY'
+type VerdictStatus = 'SATISFIED'|'UNSATISFIED'|'UNKNOWN'
+type VerdictReason = 'OK'|'CAMERA_DENIED'|'CAMERA_UNAVAILABLE'|'NO_FACE'|'TOO_MANY_FACES'|'VIEWER_LIMIT_REACHED'
+  |'NOT_ALLOWED_PERSON'|'DENIED_PERSON'|'LOCATION_DENIED'|'LOCATION_UNAVAILABLE'|'WRONG_LOCATION'
+  |'RECORDING_DEVICE'|'RECORDING_CHECK_UNAVAILABLE'|'EXTERNAL_DISPLAY'|'DISPLAY_UNKNOWN'|'CONSENT_REFUSED'
+  |'NOT_IMPLEMENTED'|'OFFLINE'
 interface Verdict { type: RestrictionType; status: VerdictStatus; reason: VerdictReason }
 interface AccessDecision { at; allow: boolean; verdicts: Verdict[]; unmet: RestrictionType[]; latencyMs }
-interface EvaluationContext { viewerId: string; sessionMaxFaces: number; recordSaConsent?: boolean;
-                              online: boolean; faceScoreThreshold: number }
+interface ViewerTally { total: number; lastCount: number }                     // restriction (2)
+interface EvaluationContext { viewerId: string; viewerTally: ViewerTally; recordSaConsent?: boolean;
+                              online: boolean; faceScoreThreshold: number; objectScoreThreshold: number }
 type ViewerState = 'CONCEALED'|'VISIBLE'|'AWAITING_SOURCE_PERMIT'|'REVOKED'|'CLOSED'
 type ViewerEvent = {kind:'DECISION';decision}|{kind:'PERMIT_REQUESTED'}|{kind:'PERMIT_GRANTED';removed}
                  |{kind:'PERMIT_DENIED'}|{kind:'REVOKED'}|{kind:'CLOSE'}
@@ -140,7 +167,7 @@ interface AuditRecord { at; packageId; viewerId; state: ViewerState; allow; unme
 // envelope.ts
 interface ProtectedPackage { id; senderId; createdAt; contentType; title; restrictions: RestrictionSet;
                              restrictionDigest; iv; ciphertext; recipients: Record<string,string> }
-type PackageView = Omit<ProtectedPackage,'recipients'> & { revoked: boolean }
+type PackageView = Omit<ProtectedPackage,'recipients'> & { revoked: boolean; viewerTotal: number }
 interface Jwk { kty: string; [k: string]: string|string[]|boolean|undefined }
 interface DeviceIdentity { id: string; signingKey: Jwk; wrappingKey: Jwk }
 
@@ -148,7 +175,8 @@ interface DeviceIdentity { id: string; signingKey: Jwk; wrappingKey: Jwk }
 interface AuthVerifyRequest { id; nonce; signature }
 interface KeyRefusal { refused: true; reason: 'NOT_RECIPIENT'|'REVOKED'|'UNKNOWN_PACKAGE' }
 interface SaSummary { at; faceCount; topScore: number|null; location?; displayExtended? }
-type SourceEvent = REFUSED | PERMIT_REQUEST(+frameJpeg?: string) | DISPLAYED | CONCEALED
+type SourceEvent = REFUSED | PERMIT_REQUEST(+frameJpeg?: string) | DISPLAYED | CONCEALED   // 726, 728, 720, 430
+interface ViewerTotalReport { total: number }                                  // POST /api/packages/:id/viewers
 type PermitResponse = {decision:'REMOVE';remove}|{decision:'DENY'}|{decision:'REPLACE';restrictions}
 type PushMessage = {channel:'source';packageId;event}|{channel:'recipient';packageId;permit}
                  |{channel:'recipient';packageId;revoked:true}
@@ -163,7 +191,7 @@ import { ScriptedAssessor, assessmentWithFaces } from './fakes.ts';
 describe('ScriptedAssessor (M3 test double for SS2)', () => {
   it('replays assessments in order and repeats the last one (NFR-14 seam)', async () => {
     const a = new ScriptedAssessor([assessmentWithFaces(1), assessmentWithFaces(2)]);
-    const req = { needLocation: false, needDisplay: false, keepFrame: false };
+    const req = { needLocation: false, needDisplay: false, needObjects: false, keepFrame: false };
     expect((await a.assess(req)).camera.faces).toHaveLength(1);
     expect((await a.assess(req)).camera.faces).toHaveLength(2);
     expect((await a.assess(req)).camera.faces).toHaveLength(2);
@@ -239,6 +267,11 @@ export class ScriptedAssessor implements Assessor {
 
 **Consumes.** `canonicalize`, `RestrictionSet`, `Jwk` from Stages 1–2.
 **Provides.** Everything in the code block below, used by Stages 6, 7, 8.
+
+**Key timing (patent col. 4 ll. 19–22, Fig. 7A 716–718).** The destination device fetches and unwraps
+the content key only after the first allowing decision, never at open time. `keyGate.ts` is unchanged
+by this; the caller (Stage 5's hook) decides when to call `armGate`. Content encryption and decryption
+landed with PR #1 (2026-09-13); key wrapping, device identity, `keystore.ts` and `keyGate.ts` are open.
 
 **Steps**
 - [ ] `crypto.test.ts` first:
@@ -494,6 +527,9 @@ export function disarmGate(): void {
   contentKey = null;
 }
 ```
+- [ ] Point SS3's port at the real gate: in `packages/web/src/ss3/keyGate.ts` replace the `NO_GATE`
+  default with `import * as ss1 from '../ss1/keyGate.ts'`. One line, in Brian's folder; the
+  `KeyGate` interface there is this stage's four signatures, so the compiler checks them.
 - [ ] Commit: `ss1: content encryption with restriction AAD, key wrapping, device identity, key gate (FR-07, FR-08, FR-09, FR-10, FR-14, FR-15, FR-16)`.
 
 **Verification.** `npm test -w packages/core` shows the six crypto tests passing, including the two
@@ -513,7 +549,7 @@ the restriction JSON, and shows decryption fail.
 - `packages/web/public/models/` populated by `npm run models` (wasm folder + `blaze_face_short_range.tflite`).
 
 **Consumes.** `Assessor`, `AssessmentRequest`, `SituationalAssessment`, `FaceObservation`,
-`CameraAssessment`, `LocationAssessment`, `DisplayAssessment` from Stage 2.
+`CameraAssessment`, `LocationAssessment`, `DisplayAssessment`, `ObjectAssessment` from Stage 2.
 **Provides.** `class BrowserAssessor implements Assessor` and `createBrowserAssessor(video: HTMLVideoElement)`.
 
 **Constants (refined by Stage R).** `FRAME_WIDTH = 320`, `FRAME_HEIGHT = 240`, `OBSTRUCTED_LUMA = 20`,
@@ -716,9 +752,87 @@ face count 1 with one person, 2 when a second enters; cover the lens → `obstru
 p95 printed. Record NFR-23/NFR-24 as **I** in `TEST-RECORD.md` pointing at `browserAssessor.ts`
 (no network call, `frameJpeg` only under `keepFrame`).
 
-**Stretch (after M4, only if time).** `NO_EXT_RECORDING` for real via MediaPipe `ObjectDetector`
-with EfficientDet-Lite0, counting detections whose `categoryName === 'cell phone'`; unsatisfied when
-≥ 1. Second model, second inference; measure battery again before enabling.
+**Patent conformance additions (2026-09-13; not started).** The core contract now carries
+`objects?: ObjectAssessment`, `AssessmentRequest.needObjects` and `DisplayAssessment.screens`. The
+engine already evaluates them; SS2 has to produce them. Until it does, `NO_EXT_RECORDING` and
+`NO_EXT_DISPLAY` resolve to UNKNOWN and conceal, which is correct fail-closed behaviour, not a bug.
+- [ ] `scripts/fetch-models.mjs`: also fetch
+  `https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite`
+  to `packages/web/public/models/efficientdet_lite0.tflite` (same skip-if-present logic as BlazeFace).
+- [ ] `packages/web/src/ss2/objectDetector.ts` (patent (7), claim 9):
+```ts
+import { ObjectDetector, FilesetResolver } from '@mediapipe/tasks-vision';
+import type { ObjectDetection } from '@guarded-view/core';
+
+let detector: ObjectDetector | null = null;
+
+/** EfficientDet-Lite0 (COCO) from this origin. Loaded only when a package sets NO_EXT_RECORDING. */
+export async function getObjectDetector(): Promise<ObjectDetector> {
+  if (detector) return detector;
+  const vision = await FilesetResolver.forVisionTasks('/models/wasm');
+  const make = (delegate: 'GPU' | 'CPU') =>
+    ObjectDetector.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: '/models/efficientdet_lite0.tflite', delegate },
+      runningMode: 'VIDEO',
+      // Low on purpose: the engine applies objectScoreThreshold and the label set itself.
+      scoreThreshold: 0.3,
+      maxResults: 10,
+    });
+  try { detector = await make('GPU'); } catch { detector = await make('CPU'); }
+  return detector;
+}
+
+/** Labels and scores only. Boxes and pixels never leave this function (NFR-24). */
+export function detectObjects(det: ObjectDetector, video: HTMLVideoElement, nowMs: number): ObjectDetection[] {
+  return det.detectForVideo(video, nowMs).detections.flatMap((d) =>
+    d.categories.map((c) => ({ label: c.categoryName, score: c.score })));
+}
+```
+  MediaPipe rejects two `detectForVideo` calls with the same timestamp on one task, but the face and
+  object detectors are separate tasks, so passing the same `nowMs` to both is fine.
+- [ ] `display.ts` (claim 10): keep `screen.isExtended`, and add the screen list from the Window
+  Management API when permission is already granted. Never prompt from inside a tick; the viewer's
+  consent gate (Stage 6) asks once.
+```ts
+import type { DisplayAssessment } from '@guarded-view/core';
+
+type ScreenDetailsWindow = Window & { getScreenDetails?: () => Promise<{ screens: { isInternal: boolean }[] }> };
+
+/** Patent (8), claim 10. Unsupported or not granted leaves `screens` absent, which the engine treats as UNKNOWN. */
+export async function assessDisplay(): Promise<DisplayAssessment> {
+  const s = screen as Screen & { isExtended?: boolean };
+  if (typeof s.isExtended !== 'boolean') return { status: 'unsupported' };
+  const w = window as ScreenDetailsWindow;
+  if (!w.getScreenDetails) return { status: 'ok', isExtended: s.isExtended };
+  try {
+    const perm = await navigator.permissions.query({ name: 'window-management' as PermissionName });
+    if (perm.state !== 'granted') return { status: 'ok', isExtended: s.isExtended };
+    const { screens } = await w.getScreenDetails();
+    return { status: 'ok', isExtended: s.isExtended, screens: screens.map((x) => ({ isInternal: x.isInternal })) };
+  } catch {
+    return { status: 'ok', isExtended: s.isExtended };
+  }
+}
+
+/** Called once from the consent gate on a user gesture when the set contains NO_EXT_DISPLAY. */
+export async function requestScreenDetails(): Promise<boolean> {
+  const w = window as ScreenDetailsWindow;
+  if (!w.getScreenDetails) return false;
+  try { await w.getScreenDetails(); return true; } catch { return false; }
+}
+```
+- [ ] `browserAssessor.ts`: `if (req.needDisplay) out.display = await assessDisplay();` and, after the
+  camera pass and only when `req.needObjects && camera.status === 'ok'`,
+  `out.objects = { status: 'ok', detections: detectObjects(await getObjectDetector(), this.video, performance.now()) }`,
+  with any thrown error producing `{ status: 'unavailable', detections: [] }`. Include the object pass
+  in `inferenceMs` (NFR-01 covers the whole tick).
+- [ ] `AssessorDemo.tsx`: `needObjects: true`; add columns for each detection's label and score and a
+  "screens" column. This is the Stage R q3 and q6 instrument.
+- [ ] Commit: `ss2: recording-device detection and screen details (FR-18, NFR-01, NFR-24)`.
+
+**Verification (additions).** On the phone: hold a second phone in view → a `cell phone` row with a
+score; put it away → no row. On the laptop with an external monitor extended → `isExtended: true` and
+two screens; lid closed on the monitor → one screen with `isInternal: false`.
 
 ---
 
@@ -731,291 +845,64 @@ with EfficientDet-Lite0, counting detections whose `categoryName === 'cell phone
 
 **Consumes.** Stage 1 model, Stage 2 contracts and `ScriptedAssessor`, Stage 3 `armGate/release/conceal`.
 **Provides.** `evaluate`, `evaluateRestriction`, `reduceViewer`, `effectiveRestrictions`,
-`summarize`, `useViewerSession`.
+`isNewRefusal`, `startTally`, `tallyViewers`, `RECORDING_DEVICE_LABELS`, `summarize`, `useViewerSession`.
 
-**Constants.** `TICK_MS = 2000` (NFR-02 says ≤ 3000; Stage R may move it), `DEFAULT_FACE_THRESHOLD = 0.5`.
+**Constants.** `TICK_MS = 2000` (NFR-02 says ≤ 3000; Stage R may move it), `DEFAULT_FACE_THRESHOLD = 0.5`,
+`DEFAULT_OBJECT_THRESHOLD = 0.5`.
 
 **Steps**
-- [ ] `evaluate.test.ts` first. Minimum cases, each named for its requirement:
+- [x] `evaluate.test.ts` first. Minimum cases, each named for its requirement:
   1 face / max 1 → allow (FR-20). 2 faces / max 1 → `TOO_MANY_FACES` (FR-19, FR-23). 0 faces →
   `UNKNOWN NO_FACE` (FR-21). camera denied → `UNKNOWN CAMERA_DENIED` (NFR-21). camera stale →
   `CAMERA_UNAVAILABLE` (NFR-09). ALLOW_PEOPLE with viewer in list and 1 face → allow; viewer not in
   list → `NOT_ALLOWED_PERSON` (FR-15 at the edge). DENY_PEOPLE with viewer in list → `DENIED_PERSON`.
-  MAX_VIEWERS max 2 with sessionMaxFaces 2 and 1 face now → allow; sessionMaxFaces 3 → unsatisfied.
+  MAX_VIEWERS is a running total (patent (2)): persisted total above max → `VIEWER_LIMIT_REACHED`
+  before the camera; a rise in the face count adds viewers; a zero-face tick adds nothing.
   ALLOWED_LOCATION inside minus accuracy → allow; outside plus accuracy → `WRONG_LOCATION`;
-  straddling → `UNKNOWN`. NO_EXT_DISPLAY unsupported → `UNKNOWN DISPLAY_UNKNOWN`; isExtended true →
-  `EXTERNAL_DISPLAY`. NO_EXT_RECORDING → `ADVISORY`, does not block. RECORD_SA consent false →
-  `CONSENT_REFUSED`; true and camera ok → satisfied. VIEW_TOGETHER → `NOT_IMPLEMENTED`. `latencyMs`
-  equals `now - startedAt`. `unmet` is in `RESTRICTION_TYPES` order.
-- [ ] `evaluate.ts`:
-```ts
-import { RESTRICTION_TYPES, type Restriction, type RestrictionSet, type RestrictionType } from './restrictions.ts';
-import type { SituationalAssessment } from './assessment.ts';
-import type { AccessDecision, EvaluationContext, Verdict, VerdictReason } from './decision.ts';
-import type { SaSummary } from './protocol.ts';
+  straddling or bad accuracy → `UNKNOWN`. NO_EXT_DISPLAY: one built-in, non-extended screen → allow;
+  extended or two screens → `EXTERNAL_DISPLAY`; a lone external screen, missing screen list or
+  missing `isExtended` → `UNKNOWN DISPLAY_UNKNOWN` (claim 10). NO_EXT_RECORDING: a `cell phone` at or
+  above `objectScoreThreshold` → `RECORDING_DEVICE`; none → allow; objects missing or unavailable →
+  `UNKNOWN RECORDING_CHECK_UNAVAILABLE` (claim 9). RECORD_SA consent false → `CONSENT_REFUSED`; true
+  with a frame → satisfied. VIEW_TOGETHER → `NOT_IMPLEMENTED`. `latencyMs` equals `now - startedAt`.
+  `unmet` is in `RESTRICTION_TYPES` order.
+- [x] `evaluate.ts`. Landed 2026-09-13 and amended the same day for patent conformance. The code in
+  `packages/core/src/evaluate.ts` is the reference; the sketch that used to sit here is in git history
+  and is out of date (session maximum, advisory recording, `isExtended` alone).
+- [x] `viewerMachine.test.ts` first: every transition in the reducer's header table, plus "REVOKED
+  absorbs everything", "CLOSED absorbs everything", the M3 demo, and `isNewRefusal` once per refusal.
+- [x] `viewerMachine.ts`. Landed 2026-09-13. `packages/core/src/viewerMachine.ts` is the reference: the
+  transition table, `effectiveRestrictions` (a REMOVE of every restriction yields the empty set, which
+  allows; patent 736), `isNewRefusal` (Fig. 7B 724 → 726 → 728), and the ORDERING CONTRACT at the top
+  of the file. Stage 3's decryption always uses `pkg.restrictions` (the original), never the effective set.
+- [x] `packages/web/src/ss3/audit.ts`. Landed 2026-09-20. `recordDecision(record, send)` keeps the
+  last 500 records in memory for the measurement screen and posts to `/api/packages/:id/events` only
+  the two changes the sender cares about (`DISPLAYED`, `CONCEALED`), never a per-tick record. The
+  sender function is a second parameter rather than an imported client, so the module has no
+  transport of its own. `REFUSED` and `PERMIT_REQUEST` stay with the hook, which is where the
+  situational summary is. Nine tests in `audit.test.ts`.
+- [x] `packages/web/src/ss3/useViewerSession.ts`. Landed 2026-09-20. `packages/web/src/ss3/useViewerSession.ts`
+  is the reference; the sketch that used to sit here is in git history. It shipped as written except
+  for the key gate import: SS1's `../ss1/keyGate.ts` does not exist yet, so the hook imports the same
+  four functions from `./keyGate.ts`, SS3's port onto that gate, which holds the blueprint's Stage 3
+  signatures and refuses to release until a real gate is installed (DECISIONS.md 2026-09-20). Every
+  numbered point of the ordering contract is marked in the code and has a named test in
+  `useViewerSession.test.ts`; nineteen tests, and the M3 SS3 demo now runs through the hook.
+  A `KeyRefusal` after an allowing decision can only mean the package was revoked or the account is
+  not a recipient; both end the session, so it maps to `REVOKED` and Stage 6 shows the refusal reason
+  from the body. A failed `sendEvent` leaves `lastSent` unchanged, so the next tick retries 726/728;
+  an offline device sends nothing and says so (NFR-22).
+- [x] Export `evaluate`, `evaluateRestriction`, `countFaces`, `haversineM`, `summarize`,
+  `reduceViewer`, `effectiveRestrictions`, `isNewRefusal`, `startTally`, `tallyViewers`,
+  `RECORDING_DEVICE_LABELS` from `index.ts`.
+- [x] Commit: `ss3: tick loop and audit (FR-22, FR-25, NFR-02, NFR-09)`.
 
-const ok = (type: RestrictionType): Verdict => ({ type, status: 'SATISFIED', reason: 'OK' });
-const unsat = (type: RestrictionType, reason: VerdictReason): Verdict => ({ type, status: 'UNSATISFIED', reason });
-const unknown = (type: RestrictionType, reason: VerdictReason): Verdict => ({ type, status: 'UNKNOWN', reason });
-
-export function countFaces(sa: SituationalAssessment, threshold: number): number {
-  return sa.camera.faces.filter((f) => f.score >= threshold).length;
-}
-
-/** UNKNOWN verdict when the camera cannot answer, else null. Every camera-based rule starts here. */
-function cameraGate(sa: SituationalAssessment, type: RestrictionType): Verdict | null {
-  switch (sa.camera.status) {
-    case 'ok': return null;
-    case 'denied': return unknown(type, 'CAMERA_DENIED');
-    case 'absent':
-    case 'obstructed':
-    case 'stale': return unknown(type, 'CAMERA_UNAVAILABLE');
-  }
-}
-
-export function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6_371_000;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a));
-}
-
-/** Patent claims 4–11, one restriction at a time. Pure. */
-export function evaluateRestriction(r: Restriction, sa: SituationalAssessment, ctx: EvaluationContext): Verdict {
-  const t = r.type;
-  switch (r.type) {
-    case 'NUM_VIEWERS': {
-      const gate = cameraGate(sa, t); if (gate) return gate;
-      const n = countFaces(sa, ctx.faceScoreThreshold);
-      if (n === 0) return unknown(t, 'NO_FACE');
-      return n <= r.max ? ok(t) : unsat(t, 'TOO_MANY_FACES');
-    }
-    case 'MAX_VIEWERS': {
-      const gate = cameraGate(sa, t); if (gate) return gate;
-      const now = countFaces(sa, ctx.faceScoreThreshold);
-      if (now === 0) return unknown(t, 'NO_FACE');
-      return Math.max(now, ctx.sessionMaxFaces) <= r.max ? ok(t) : unsat(t, 'TOO_MANY_FACES');
-    }
-    case 'ALLOW_PEOPLE': {
-      const gate = cameraGate(sa, t); if (gate) return gate;
-      const n = countFaces(sa, ctx.faceScoreThreshold);
-      if (n === 0) return unknown(t, 'NO_FACE');
-      if (!r.people.includes(ctx.viewerId)) return unsat(t, 'NOT_ALLOWED_PERSON');
-      return n === 1 ? ok(t) : unsat(t, 'TOO_MANY_FACES');
-    }
-    case 'DENY_PEOPLE': {
-      const gate = cameraGate(sa, t); if (gate) return gate;
-      const n = countFaces(sa, ctx.faceScoreThreshold);
-      if (n === 0) return unknown(t, 'NO_FACE');
-      if (r.people.includes(ctx.viewerId)) return unsat(t, 'DENIED_PERSON');
-      return n === 1 ? ok(t) : unsat(t, 'TOO_MANY_FACES');
-    }
-    case 'VIEW_TOGETHER':
-      return unsat(t, 'NOT_IMPLEMENTED');
-    case 'ALLOWED_LOCATION': {
-      const loc = sa.location;
-      if (!loc || loc.status === 'unavailable' || loc.status === 'unsupported') return unknown(t, 'LOCATION_UNAVAILABLE');
-      if (loc.status === 'denied') return unknown(t, 'LOCATION_DENIED');
-      if (loc.lat === undefined || loc.lon === undefined) return unknown(t, 'LOCATION_UNAVAILABLE');
-      const d = haversineM(loc.lat, loc.lon, r.lat, r.lon);
-      const acc = loc.accuracyM ?? 0;
-      if (d + acc <= r.radiusM) return ok(t);
-      if (d - acc > r.radiusM) return unsat(t, 'WRONG_LOCATION');
-      return unknown(t, 'WRONG_LOCATION');
-    }
-    case 'NO_EXT_RECORDING':
-      return { type: t, status: 'ADVISORY', reason: 'ADVISORY_ONLY' };
-    case 'NO_EXT_DISPLAY': {
-      const d = sa.display;
-      if (!d || d.status !== 'ok' || d.isExtended === undefined) return unknown(t, 'DISPLAY_UNKNOWN');
-      return d.isExtended ? unsat(t, 'EXTERNAL_DISPLAY') : ok(t);
-    }
-    case 'RECORD_SA': {
-      if (ctx.recordSaConsent !== true) return unsat(t, 'CONSENT_REFUSED');
-      return cameraGate(sa, t) ?? ok(t);
-    }
-  }
-}
-
-const ORDER = new Map<RestrictionType, number>(RESTRICTION_TYPES.map((t, i) => [t, i]));
-
-/**
- * FR-20: allow only when every verdict is SATISFIED or ADVISORY. `startedAt` is when the tick began
- * (before assessment) so latencyMs covers capture + inference + evaluation (NFR-01).
- * NFR-22: all nine checks run locally, so `ctx.online` never changes a verdict here; it gates the
- * permit channel in the UI instead.
- */
-export function evaluate(
-  set: RestrictionSet, sa: SituationalAssessment, ctx: EvaluationContext, startedAt: number, now: number,
-): AccessDecision {
-  const verdicts = set.restrictions.map((r) => evaluateRestriction(r, sa, ctx));
-  const unmet = verdicts
-    .filter((v) => v.status === 'UNSATISFIED' || v.status === 'UNKNOWN')
-    .map((v) => v.type)
-    .sort((a, b) => (ORDER.get(a) ?? 99) - (ORDER.get(b) ?? 99));
-  return { at: now, allow: unmet.length === 0, verdicts, unmet, latencyMs: now - startedAt };
-}
-
-/** The structured SA that travels with a permit request. Never includes faces' boxes or frames. */
-export function summarize(sa: SituationalAssessment, threshold: number): SaSummary {
-  const scores = sa.camera.faces.map((f) => f.score);
-  const out: SaSummary = {
-    at: sa.at,
-    faceCount: countFaces(sa, threshold),
-    topScore: scores.length ? Math.max(...scores) : null,
-  };
-  if (sa.location) {
-    const { status, lat, lon, accuracyM } = sa.location;
-    out.location = { status, ...(lat !== undefined ? { lat } : {}), ...(lon !== undefined ? { lon } : {}), ...(accuracyM !== undefined ? { accuracyM } : {}) };
-  }
-  if (sa.display?.isExtended !== undefined) out.displayExtended = sa.display.isExtended;
-  return out;
-}
-```
-- [ ] `viewerMachine.test.ts` first: every transition in the table below, plus "REVOKED absorbs
-  everything" and "CLOSED absorbs everything".
-- [ ] `viewerMachine.ts`:
-```ts
-import type { ViewerEvent, ViewerState } from './decision.ts';
-import type { PermitResponse } from './protocol.ts';
-import type { RestrictionSet } from './restrictions.ts';
-
-/**
- * Proposal Figure 4 + patent Figures 7B/7C. Pure reducer. Content starts CONCEALED, never elsewhere.
- *
- *  CONCEALED  + DECISION(allow)      → VISIBLE           (Fig 4 step 420)
- *  CONCEALED  + DECISION(!allow)     → CONCEALED
- *  CONCEALED  + PERMIT_REQUESTED     → AWAITING_SOURCE_PERMIT   (patent 728)
- *  VISIBLE    + DECISION(!allow)     → CONCEALED         (Fig 4 step 428, FR-23)
- *  VISIBLE    + DECISION(allow)      → VISIBLE
- *  AWAITING   + PERMIT_GRANTED       → CONCEALED         (738: the next tick evaluates the effective set)
- *  AWAITING   + PERMIT_DENIED        → CONCEALED         (744-746)
- *  AWAITING   + DECISION(allow)      → VISIBLE           (situation changed while waiting)
- *  AWAITING   + DECISION(!allow)     → AWAITING_SOURCE_PERMIT
- *  any        + REVOKED              → REVOKED           (FR-24)
- *  any        + CLOSE                → CLOSED
- *  REVOKED / CLOSED absorb every event.
- */
-export function reduceViewer(state: ViewerState, event: ViewerEvent): ViewerState {
-  if (state === 'REVOKED' || state === 'CLOSED') return state;
-  if (event.kind === 'REVOKED') return 'REVOKED';
-  if (event.kind === 'CLOSE') return 'CLOSED';
-  switch (state) {
-    case 'CONCEALED':
-      if (event.kind === 'DECISION') return event.decision.allow ? 'VISIBLE' : 'CONCEALED';
-      if (event.kind === 'PERMIT_REQUESTED') return 'AWAITING_SOURCE_PERMIT';
-      return state;
-    case 'VISIBLE':
-      if (event.kind === 'DECISION') return event.decision.allow ? 'VISIBLE' : 'CONCEALED';
-      return state;
-    case 'AWAITING_SOURCE_PERMIT':
-      if (event.kind === 'PERMIT_GRANTED' || event.kind === 'PERMIT_DENIED') return 'CONCEALED';
-      if (event.kind === 'DECISION') return event.decision.allow ? 'VISIBLE' : state;
-      return state;
-  }
-}
-
-/**
- * The restriction set the engine evaluates after the sender answered. The AAD still binds the
- * ORIGINAL set (that is what was encrypted); the permit arrives over the authenticated channel.
- * REMOVE drops types; REPLACE swaps the set (patent 750); DENY leaves it as it was.
- */
-export function effectiveRestrictions(original: RestrictionSet, permit: PermitResponse | null): RestrictionSet {
-  if (!permit || permit.decision === 'DENY') return original;
-  if (permit.decision === 'REPLACE') return permit.restrictions;
-  const drop = new Set(permit.remove);
-  const restrictions = original.restrictions.filter((r) => !drop.has(r.type));
-  return { version: 1, restrictions: restrictions.length ? restrictions : original.restrictions };
-}
-```
-  Note: `effectiveRestrictions` refuses to drop the last restriction (falls back to the original) so
-  a `REMOVE` of everything cannot turn the package into an unrestricted one; document this in the
-  sender prompt copy. The decryption in Stage 3 always uses `pkg.restrictions` (the original), never
-  the effective set.
-- [ ] `packages/web/src/ss3/audit.ts`: `recordDecision(record: AuditRecord)` keeps the last 500 in
-  memory for the measurement screen and POSTs to `/api/packages/:id/events` only the state changes
-  (`DISPLAYED`, `CONCEALED`, `REFUSED`), never every tick.
-- [ ] `packages/web/src/ss3/useViewerSession.ts`, the tick loop as a React hook:
-```ts
-import { useEffect, useReducer, useRef, useState } from 'react';
-import {
-  evaluate, effectiveRestrictions, hasRestriction, reduceViewer, summarize, countFaces,
-  type AccessDecision, type Assessor, type PackageView, type PermitResponse, type ViewerEvent, type ViewerState,
-} from '@guarded-view/core';
-import { conceal, release } from '../ss1/keyGate.ts';
-
-export const TICK_MS = 2000;
-export const DEFAULT_FACE_THRESHOLD = 0.5;
-
-export interface ViewerSession {
-  state: ViewerState;
-  decision: AccessDecision | null;
-  objectUrl: string | null;
-  dispatch(event: ViewerEvent): void;
-}
-
-export function useViewerSession(
-  pkg: PackageView, assessor: Assessor | null, viewerId: string, recordSaConsent: boolean | undefined,
-  permit: PermitResponse | null, onDecision: (d: AccessDecision, state: ViewerState) => void,
-): ViewerSession {
-  const [state, dispatch] = useReducer(reduceViewer, 'CONCEALED');
-  const [decision, setDecision] = useState<AccessDecision | null>(null);
-  const [objectUrl, setObjectUrl] = useState<string | null>(null);
-  const sessionMaxFaces = useRef(0);
-  const stateRef = useRef<ViewerState>('CONCEALED');
-  stateRef.current = state;
-
-  useEffect(() => {
-    if (!assessor || state === 'REVOKED' || state === 'CLOSED') return;
-    let cancelled = false;
-    const set = effectiveRestrictions(pkg.restrictions, permit);
-    const req = {
-      needLocation: !!hasRestriction(set, 'ALLOWED_LOCATION'),
-      needDisplay: !!hasRestriction(set, 'NO_EXT_DISPLAY'),
-      keepFrame: !!hasRestriction(set, 'RECORD_SA') && recordSaConsent === true,
-    };
-    const tick = async () => {
-      const startedAt = performance.now();
-      const sa = await assessor.assess(req);
-      if (cancelled) return;
-      sessionMaxFaces.current = Math.max(sessionMaxFaces.current, countFaces(sa, DEFAULT_FACE_THRESHOLD));
-      const d = evaluate(set, sa, {
-        viewerId, sessionMaxFaces: sessionMaxFaces.current, online: navigator.onLine,
-        faceScoreThreshold: DEFAULT_FACE_THRESHOLD, ...(recordSaConsent !== undefined ? { recordSaConsent } : {}),
-      }, startedAt, performance.now());
-      setDecision(d);
-      const next = reduceViewer(stateRef.current, { kind: 'DECISION', decision: d });
-      if (next === 'VISIBLE' && stateRef.current !== 'VISIBLE') setObjectUrl(await release(pkg));
-      if (next !== 'VISIBLE' && stateRef.current === 'VISIBLE') { conceal(); setObjectUrl(null); }
-      dispatch({ kind: 'DECISION', decision: d });
-      onDecision(d, next);
-    };
-    void tick();
-    const id = setInterval(() => void tick(), TICK_MS);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [assessor, pkg, viewerId, recordSaConsent, permit, state === 'REVOKED' || state === 'CLOSED']);
-
-  useEffect(() => {
-    if (state === 'REVOKED' || state === 'CLOSED' || state === 'CONCEALED') { conceal(); setObjectUrl(null); }
-  }, [state]);
-
-  useEffect(() => () => { conceal(); void assessor?.stop(); }, [assessor]);
-
-  return { state, decision, objectUrl, dispatch };
-}
-```
-  `summarize` is used by Stage 8's permit-request button, imported here so the hook exposes the last
-  assessment summary if Stage 8 prefers to keep it in the hook (add `lastSummary` state then).
-- [ ] Export `evaluate`, `evaluateRestriction`, `countFaces`, `haversineM`, `summarize`,
-  `reduceViewer`, `effectiveRestrictions` from `index.ts`.
-- [ ] Commit: `ss3: evaluation engine, viewer state machine, tick loop (FR-19, FR-20, FR-21, FR-22, FR-23, NFR-02, NFR-09, NFR-21)`.
-
-**Verification.** `npm test -w packages/core`: all evaluate and machine tests pass. A Vitest run is
-the M3 demo for SS3: `ScriptedAssessor([faces(1), faces(1), faces(2), faces(1)])` driven through
-`evaluate` + `reduceViewer` prints `CONCEALED → VISIBLE → VISIBLE → CONCEALED → VISIBLE`. Record
-FR-20, FR-21, FR-23, NFR-21 as **T, pass** in `TEST-RECORD.md`.
+**Verification.** `npm test -w packages/core`: all evaluate and machine tests pass, 123 of them.
+`npm test -w packages/web`: the hook and audit tests pass, 28 of them, under Vitest with jsdom.
+A Vitest run is the M3 demo for SS3: `ScriptedAssessor([faces(1), faces(1), faces(2), faces(1)])`
+gives `CONCEALED → VISIBLE → VISIBLE → CONCEALED → VISIBLE` twice over, once through `evaluate` +
+`reduceViewer` in core and once through the hook with fake timers. Record FR-20, FR-21, FR-22,
+FR-23, NFR-02, NFR-09, NFR-21 as **T, pass** in `TEST-RECORD.md`.
 
 ---
 
@@ -1045,6 +932,7 @@ export interface ApiClient {
   requestKey(id: string): Promise<string | KeyRefusal>;                    // POST /api/packages/:id/key
   revoke(id: string): Promise<void>;                                       // POST /api/packages/:id/revoke
   sendEvent(id: string, event: SourceEvent): Promise<void>;                // POST /api/packages/:id/events
+  reportViewers(id: string, total: number): Promise<void>;                 // POST /api/packages/:id/viewers
   respondPermit(id: string, permit: PermitResponse): Promise<void>;        // POST /api/packages/:id/permit
   audit(): Promise<AuditRecord[]>;                                         // GET /api/audit
   connect(onMessage: (m: PushMessage) => void): () => void;                // WS /ws?token=
@@ -1064,10 +952,11 @@ export interface ApiClient {
      file name.
   2. Pick recipients: checklist from `users()` minus self. At least one.
   3. Pick restrictions: toggles for the eight authorable types (`VIEW_TOGETHER` hidden), with a
-     numeric field for `NUM_VIEWERS`/`MAX_VIEWERS`, a "use my location" button and radius for
-     `ALLOWED_LOCATION`, and a note under `NO_EXT_DISPLAY` reading "Works on desktop Chrome; on a
-     phone the content stays hidden." `NO_EXT_RECORDING` shows "Advisory: shown to the recipient,
-     not enforced." Presets row (FR-13) from `presets.ts`: "Only them, alone" = `NUM_VIEWERS 1` +
+     numeric field for `NUM_VIEWERS`/`MAX_VIEWERS` (the `MAX_VIEWERS` label reads "people in total,
+     over every time it is opened"), a "use my location" button and radius for `ALLOWED_LOCATION`,
+     a note under `NO_EXT_DISPLAY` reading "Needs a laptop's built-in screen with nothing plugged in;
+     on a phone the content stays hidden unless you unlock it.", and a note under `NO_EXT_RECORDING`
+     reading "The recipient's camera checks that no other phone is in view." Presets row (FR-13) from `presets.ts`: "Only them, alone" = `NUM_VIEWERS 1` +
      `ALLOW_PEOPLE [recipients]`; "Private, here" adds `ALLOWED_LOCATION 100 m`; saved sets in
      `localStorage` under `gv.presets`.
   4. Review: `describeRestriction()` for each (FR-02), recipient list, Send. Send does:
@@ -1076,16 +965,21 @@ export interface ApiClient {
      `users()` response to `{ id, wrappingKey }[]` in Stage 7) → `send(pkg)` → inbox.
 - `Inbox.tsx`: two lists, "Received" and "Sent". Received rows show title, sender,
   `describeRestriction` summary, "Revoked" badge. Sent rows have a Revoke button (FR-24).
-- `Viewer.tsx`: on mount `getPackage(id)` → `requestKey(id)`; refusal → `Refusal` with
-  "This was not sent to you" or "The sender withdrew this" (FR-01, NFR-19). Success →
-  `unwrapContentKey` → `armGate`. Then `ConsentGate`: explanation text "To show this, your camera
-  checks that only you are looking. Nothing is recorded or sent." with, if `RECORD_SA`, a second
-  paragraph and a separate yes/no for keeping a picture for the sender (NFR-05, FR-06). Accept →
+- `Viewer.tsx`: on mount `getPackage(id)`; a 403/404 or `revoked` → `Refusal` with "This was not
+  sent to you" or "The sender withdrew this" (FR-01, NFR-19). The content key is **not** requested
+  here: the hook fetches it after the first allowing decision (patent col. 4 ll. 19–22). Then
+  `ConsentGate`: explanation text "To show this, your camera checks that only you are looking.
+  Nothing is recorded or sent." with, if `NO_EXT_RECORDING`, "It also checks that no other phone is
+  in view."; if `NO_EXT_DISPLAY`, a button that calls `requestScreenDetails()` (Stage 4) so the
+  browser can ask about screens on a user gesture; and, if `RECORD_SA`, a second paragraph and a
+  separate yes/no for keeping a picture for the sender (NFR-05, FR-06). Accept →
   `createBrowserAssessor(video)` → `useViewerSession(...)`. Renders: hidden `<video>` (the camera
   element the assessor owns), `Indicator` (a pulsing dot + "Checking your surroundings", FR-03,
   shown in every state but CLOSED), the content (`<img src={objectUrl}>` or decoded text) only when
-  `state === 'VISIBLE'`, and `Refusal` with `describeUnmet()` per unmet type otherwise, plus an "Ask
-  the sender to unlock" button (Stage 8 wires it). Close → `dispatch({kind:'CLOSE'})`, `disarmGate()`.
+  `state === 'VISIBLE'`, and `Refusal` with `describeUnmet()` per unmet type otherwise. There is no
+  "ask" button: the hook notifies the sender and asks for removal automatically (claim 1 step 4), so
+  `AWAITING_SOURCE_PERMIT` shows "We asked the sender to unlock this." and an offline device shows "A
+  connection is needed to ask the sender." Close → `send({kind:'CLOSE'})`, `disarmGate()`.
 - `SenderPrompt.tsx`: props `{ event: PERMIT_REQUEST SourceEvent; onRespond(p: PermitResponse) }`.
   Shows viewer id, `faceCount`, `topScore`, location if present, the frame if present, the unmet
   types in words, and three buttons: **Unlock** → `{decision:'REMOVE', remove: event.unmet}`,
@@ -1115,7 +1009,8 @@ Record NFR-18, FR-02, FR-01, FR-03 as **D** in `TEST-RECORD.md`.
 - Modify `packages/server/src/index.ts` (router, static serving, HTTPS demo mode).
 - Create `packages/server/src/router.ts`, `auth.ts`, `routes.ts`, `push.ts`, `static.ts`,
   `routes.test.ts`.
-- Modify `packages/server/src/db.ts` only if a column is missing (none expected).
+- Modify `packages/server/src/db.ts`: add `viewer_total INTEGER NOT NULL DEFAULT 0` to
+  `package_recipients` (patent (2), the persisted running total).
 - Modify `packages/server/package.json`: add script `"demo": "GV_STATIC=../web/dist GV_HTTPS=1 node src/index.ts"`
   (use `cross-env`-free form: read `process.env` and document `set` for PowerShell in README).
 
@@ -1184,7 +1079,12 @@ export function releaseKey(db: DatabaseSync, packageId: string, requesterId: str
   `senderId === authenticated id`, require every recipient id to exist in `identities`, insert into
   `packages` and `package_recipients` in one transaction (`db.exec('BEGIN')` … `COMMIT`).
 - `GET /api/users` returns `{ users: { id, wrappingKey }[] }` (Stage 6 needs wrapping keys).
-- `PackageView` responses never include `recipients`; `revoked = revoked_at !== null`.
+- `PackageView` responses never include `recipients`; `revoked = revoked_at !== null`;
+  `viewerTotal` is the requesting recipient's `viewer_total` (0 for the sender's own view).
+- `POST /api/packages/:id/viewers` `ViewerTotalReport`: requester must be a recipient; `total` must be
+  a non-negative integer; `UPDATE package_recipients SET viewer_total = MAX(viewer_total, ?)` so a
+  replayed or stale report never lowers it; audit `VIEWERS` with the new total; 204. The server stores
+  the number and never compares it with the restriction (invariant 6).
 - `POST /api/packages/:id/events`: requester must be a recipient; store in `audit` with
   `kind = event.kind`; push `{channel:'source', packageId, event}` to the sender's sockets.
 - `POST /api/packages/:id/permit`: requester must be the sender; validate `REPLACE.restrictions` with
@@ -1203,7 +1103,8 @@ export function releaseKey(db: DatabaseSync, packageId: string, requesterId: str
 - [ ] `routes.test.ts` with `node:test` and `openDatabase(':memory:')`: register two identities
   (generate keys with core in the test), store a package to one, `releaseKey` for the recipient
   returns a key and writes `KEY_RELEASED`; for the other returns `NOT_RECIPIENT`; after revoke
-  returns `REVOKED`; audit has three rows (FR-14, FR-15, FR-17, FR-24).
+  returns `REVOKED`; audit has three rows (FR-14, FR-15, FR-17, FR-24). A viewers report of 2 then 1
+  leaves `viewerTotal` at 2 in the next `GET /api/packages/:id`; a report from a non-recipient is 403.
 - [ ] Implement, run, green.
 - [ ] Commit: `server: identity, key release broker, packages, push, audit (FR-14, FR-15, FR-17, FR-24, FR-25, NFR-12)`.
 
@@ -1217,39 +1118,39 @@ export function releaseKey(db: DatabaseSync, packageId: string, requesterId: str
 **Files**
 - Create `packages/web/src/api.ts` real implementation of `ApiClient` (fetch + WebSocket, token in memory
   and `sessionStorage` under `gv.token`).
-- Modify `ui/Viewer.tsx`: the "Ask the sender to unlock" button and the permit/revoke listeners.
+- Modify `ui/Viewer.tsx`: the permit and revoke listeners, and the waiting copy.
 - Modify `ui/App.tsx`: the WS connection; route `PushMessage`s to the open viewer or the sender list.
 
 **The round trip, exactly (patent 724–760).**
-1. Viewer in `CONCEALED` with `decision.unmet.length > 0`. Button "Ask the sender to unlock".
-2. Click → `sendEvent(id, { kind:'PERMIT_REQUEST', at, viewerId, unmet: decision.unmet,
-   summary: summarize(lastAssessment, DEFAULT_FACE_THRESHOLD), frameJpeg? })` where `frameJpeg` is
-   `toBase64Url(lastAssessment.frameJpeg)` only if present (only under RECORD_SA + consent) →
-   `dispatch({kind:'PERMIT_REQUESTED'})` → `AWAITING_SOURCE_PERMIT`. Viewer shows "Waiting for the
-   sender…". If `!navigator.onLine`, the button is disabled with "A connection is needed to ask"
-   (NFR-22).
-3. Sender's `App` receives `{channel:'source', event}` → `SenderPrompt`. Their choice →
+1. A tick refuses (724): the reduced state is `CONCEALED` and `isNewRefusal` is true, whether the
+   content was never shown or was just concealed from `VISIBLE` (Fig. 4 428).
+2. The hook, without waiting for the recipient, sends `REFUSED` (726) then `PERMIT_REQUEST` (728) with
+   `summary: summarize(sa, DEFAULT_FACE_THRESHOLD)` and `frameJpeg` only when `sa.frameJpeg` exists
+   (only under RECORD_SA + consent), then `send({kind:'PERMIT_REQUESTED'})` → `AWAITING_SOURCE_PERMIT`.
+   Viewer shows "We asked the sender to unlock this." Same unmet set on later ticks sends nothing; a
+   different unmet set sends again (FR-25). Offline, nothing is sent and the viewer says a
+   connection is needed (NFR-22); the next online tick sends.
+3. Sender's `App` receives `{channel:'source', event}` → `SenderPrompt` (730–732). Their choice →
    `respondPermit(id, permit)`.
-4. Viewer receives `{channel:'recipient', permit}`: `DENY` → `dispatch({kind:'PERMIT_DENIED'})`, copy
-   "The sender kept it locked."; `REMOVE`/`REPLACE` → store `permit` in state (this changes the
-   `effectiveRestrictions` the tick evaluates) → `dispatch({kind:'PERMIT_GRANTED', removed})`. Next
-   tick: allow → `VISIBLE` (738–740 or 758–760); not allow → stays `CONCEALED` with reasons (754 NO →
-   724).
-5. Every conceal from `VISIBLE` also fires `sendEvent(REFUSED)` once per conceal (FR-25), not per tick.
-6. `{channel:'recipient', revoked:true}` → `dispatch({kind:'REVOKED'})` → copy "The sender withdrew
+4. Viewer receives `{channel:'recipient', permit}`: `DENY` → `send({kind:'PERMIT_DENIED'})`, copy
+   "The sender kept it locked." (734; the same refusal is not re-sent); `REMOVE`/`REPLACE` → store
+   `permit` in state (this changes the `effectiveRestrictions` the tick evaluates) →
+   `send({kind:'PERMIT_GRANTED', removed})`. Next tick: allow → `VISIBLE` (736 → 738–740, or 750 →
+   758–760); not allow → `CONCEALED` and a new refusal against the new set (754 NO → 724).
+5. `{channel:'recipient', revoked:true}` → `send({kind:'REVOKED'})` → copy "The sender withdrew
    this." Inbox marks it revoked.
 
 **Steps**
 - [ ] Implement `api.ts` (each method one `fetch`, `Authorization: Bearer`, JSON, throw on non-2xx
   except `requestKey` 403 which returns the `KeyRefusal` body).
-- [ ] Wire steps 1–6. Keep `lastAssessment` in the hook (`useViewerSession` gains `lastSummary`).
+- [ ] Wire steps 1–5. The hook owns 1–2; the viewer owns 4–5.
 - [ ] Two-device test: laptop sends to phone.
 - [ ] Commit: `integration: end-to-end send, view, conceal, permit round trip, revoke (FR-24, FR-25, NFR-10, NFR-22)`.
 
 **Verification (this is M4).** Laptop composes a photo to the phone's account with `NUM_VIEWERS 1`.
 Phone opens it alone → visible within 2 s. Second person steps in → concealed on the next tick with
-"Someone else can see the screen." Laptop receives a REFUSED notification. Phone taps "Ask the
-sender to unlock" → laptop prompt shows face count 2 → "Allow up to 2 people" → phone shows the photo
+"Someone else can see the screen." Laptop receives the REFUSED notification and, with no tap on the
+phone, the permit prompt showing face count 2 → "Allow up to 2 people" → phone shows the photo
 with both present. Laptop revokes → phone shows "The sender withdrew this." Record FR-24, FR-25,
 NFR-10, NFR-16 as **D** in `TEST-RECORD.md`.
 
@@ -1272,7 +1173,9 @@ NFR-10, NFR-16 as **D** in `TEST-RECORD.md`.
   minus `frameJpeg` as JSON. `harness.test.ts` replays every fixture through `evaluate` with
   `NUM_VIEWERS 1`: false accept = `allow && label==='unauthorized'`, false reject = `!allow &&
   label==='authorized'`. Prints both rates. Minimum 200 fixtures across the angles and distances the
-  proposal's Section 5.4 names (library, bus, kitchen at night). Pass: FA ≤ 1%, FR ≤ 5%.
+  proposal's Section 5.4 names (library, bus, kitchen at night). Pass: FA ≤ 1%, FR ≤ 5%. A second
+  fixture set labelled `phone-present` / `phone-absent` replays through `NO_EXT_RECORDING` the same
+  way and reports its own rates, so the claim 9 check has a measured result rather than an assumed one.
 - **NFR-03:** manual protocol in `RESEARCH-notes.md`: phone at 100% or a known level, screen on,
   viewer open on a visible photo for 60 minutes, Android battery stats before and after.
 - **NFR-10:** in `Measure`, timestamp the tick that went `!allow → allow` and the moment
@@ -1309,6 +1212,7 @@ header.
   rationale or listed in `ROADMAP.md` "Open items" as a sponsor question that does not block.
 - **Interface consistency.** Names used across stages: `Assessor.assess/stop`,
   `SituationalAssessment`, `evaluate(set, sa, ctx, startedAt, now)`, `reduceViewer(state, event)`,
-  `effectiveRestrictions(original, permit)`, `summarize(sa, threshold)`, `armGate/release/conceal/
+  `effectiveRestrictions(original, permit)`, `isNewRefusal(state, decision, lastSent)`,
+  `startTally/tallyViewers`, `summarize(sa, threshold)`, `armGate/release/conceal/
   disarmGate`, `getOrCreateDeviceKeys/getAccountId/setAccountId`, `ApiClient` methods, `releaseKey`,
   `issueChallenge/verifyAndIssueToken/authenticate`. Each is defined in exactly one stage before use.
