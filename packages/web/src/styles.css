@@ -94,6 +94,8 @@ td:first-child {
 }
 .gv-camera[hidden] {
   display: none;
+}
+
 /* App shell and compose flow (WBS 5.4, 10.1, 10.2) */
 .topbar {
   display: flex;
