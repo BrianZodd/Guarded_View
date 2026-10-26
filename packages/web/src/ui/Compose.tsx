@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AccountEntry, RestrictionSet } from '@guarded-view/core';
+import { ApiError } from '../api.http.ts';
 import type { ApiClient } from '../api.ts';
 import { ContentStep, contentReady, type ComposeContent } from './ContentStep.tsx';
 import { linkIdentities, type LinkResult, type LinkedRecipient } from './identityLinker.ts';
@@ -12,8 +13,9 @@ import { buildRestrictionSet, emptyDraft, type RestrictionDraft } from './restri
  * The sender's authoring flow in exactly four steps (NFR-18): content, recipients, restrictions,
  * review. Steps 1-2 are WBS 10.1 (Composer UI), steps 3-4 are WBS 10.2 (Restriction Builder and
  * pre-send summary). On the review step the Identity Linker (10.3) resolves every name to an account
- * and key. What Send does is passed in, because sealing the package is WBS 10.4 (the uploader, 10.5,
- * is `api.http.ts`); without it the flow ends at the summary.
+ * and key. What Send does is passed in: the app seals the package (Package Binder, 10.4, via
+ * `seal.ts`) and hands it to its ApiClient (the Uploader, 10.5, against the real server). Without a
+ * send function the flow ends at the summary.
  */
 
 /** Everything the sender chose, handed to `onSend` once the summary is confirmed. */
@@ -33,7 +35,7 @@ interface ComposeProps {
   self: string;
   /** Leave the flow: cancel on step 1, or after a successful send. */
   onDone(): void;
-  /** Seal and upload the package. Absent until WBS 10.4 and 10.5, which keeps Send switched off. */
+  /** Seal and upload the package. Without it, Send stays switched off. */
   onSend?: (result: ComposeResult) => Promise<void>;
 }
 
@@ -92,8 +94,9 @@ export function Compose({ api, self, onDone, onSend }: ComposeProps) {
     try {
       await onSend({ title: title.trim(), content, recipients, restrictions: built.set, linked: link.recipients });
       onDone();
-    } catch {
-      setSendError('Sending failed. Nothing was sent; try again.');
+    } catch (err) {
+      // The Uploader's errors are already in plain words; anything else gets a general message.
+      setSendError(err instanceof ApiError ? err.message : 'Sending failed. Nothing was sent; try again.');
       setSending(false);
     }
   }
@@ -138,7 +141,7 @@ export function Compose({ api, self, onDone, onSend }: ComposeProps) {
       </div>
 
       {step === 3 && !onSend && (
-        <p className="note">Sending is switched off in this build: sealing the package is WBS 10.4.</p>
+        <p className="note">Sending is switched off here.</p>
       )}
       {sendError && <p className="bad">{sendError}</p>}
     </main>
