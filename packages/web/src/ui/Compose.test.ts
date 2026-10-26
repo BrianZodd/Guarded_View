@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createFakeApi } from '../api.fake.ts';
+import { ApiError } from '../api.http.ts';
 import { Compose, type ComposeResult } from './Compose.tsx';
 import { contentReady, titleFromFileName } from './ContentStep.tsx';
 import { describeContent } from './PreSendSummary.tsx';
@@ -162,13 +163,13 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     expect(done).toBe(1);
   });
 
-  it('without a send function (10.4 not built) the flow stops at the summary with Send off', async () => {
+  it('without a send function the flow stops at the summary with Send off', async () => {
     await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {} });
     await fillContentAndRecipients(['christopher']);
     await click(checkbox('No second screen or projector'));
     await click(button('Next'));
     expect(button('Send').disabled).toBe(true);
-    expect(container.textContent).toContain('Sending is switched off in this build');
+    expect(container.textContent).toContain('Sending is switched off here.');
     expect(container.textContent).toContain('This cannot be shown on a second screen or projector.');
   });
 
@@ -185,6 +186,21 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     expect(button('Send').disabled).toBe(true);
     await click(button('Send'));
     expect(sent).toEqual([]);
+  });
+
+  it('NFR-19: a refused send stays on the review step and shows the Uploader\'s own words', async () => {
+    let done = 0;
+    const onSend = async () => { throw new ApiError(413, 'This is too big to send. Try a smaller photo or a shorter message. Nothing was sent.'); };
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => { done++; }, onSend });
+    await fillContentAndRecipients(['brian']);
+    await click(button('Only them, alone'));
+    await click(button('Next'));
+    await until(linkChecked);
+    await click(button('Send'));
+    expect(container.textContent).toContain('This is too big to send.');
+    expect(currentStep()).toContain('Review');
+    expect(button('Send').disabled).toBe(false);
+    expect(done).toBe(0);
   });
 
   it('a switched-on restriction with a bad value blocks Next and says why', async () => {

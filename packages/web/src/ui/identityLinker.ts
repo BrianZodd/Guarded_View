@@ -39,10 +39,10 @@ export async function importWrappingKey(jwk: Jwk): Promise<CryptoKey | null> {
   if (jwk.alg !== undefined && jwk.alg !== 'RSA-OAEP-256') return null;
   try {
     // Only the public members are passed on, and the key can do one thing: wrap a content key.
-    const publicPart = { kty: 'RSA', n: jwk['n'], e: jwk['e'], alg: 'RSA-OAEP-256' } as JsonWebKey;
+    const publicPart = { kty: 'RSA', n: jwk['n'] as string, e: jwk['e'] as string, alg: 'RSA-OAEP-256' };
     const key = await crypto.subtle.importKey('jwk', publicPart, WRAPPING_ALGORITHM, false, ['wrapKey']);
     // A short RSA key imports without error but is too weak to protect a content key.
-    const bits = (key.algorithm as RsaHashedKeyAlgorithm).modulusLength;
+    const bits = (key.algorithm as { modulusLength?: number }).modulusLength ?? 0;
     return bits >= MIN_RSA_BITS ? key : null;
   } catch {
     // Missing or malformed n/e: not a usable key.

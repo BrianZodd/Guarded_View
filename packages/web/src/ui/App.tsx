@@ -4,6 +4,7 @@ import { AssessorDemo } from '../ss2/AssessorDemo.tsx';
 import { E2EDemo } from '../ss3/E2EDemo.tsx';
 import { RendererDemo } from '../ss3/RendererDemo.tsx';
 import { Compose } from './Compose.tsx';
+import { sealComposition } from './seal.ts';
 import { SetupCheck } from './SetupCheck.tsx';
 
 /**
@@ -33,6 +34,8 @@ export function App() {
 /** Top bar plus whichever screen is open. */
 function Shell() {
   const [screen, setScreen] = useState<Screen>('inbox');
+  // A one-line confirmation of the last send, shown on the inbox until the next one.
+  const [lastSent, setLastSent] = useState<string | null>(null);
 
   return (
     <>
@@ -48,17 +51,29 @@ function Shell() {
       <p className="banner">Demo build: signed in as “{DEMO_ACCOUNT}” with a stand-in list of people. Nothing leaves this tab.</p>
 
       {screen === 'inbox'
-        ? <Inbox onCompose={() => setScreen('compose')} />
-        : <Compose api={api} self={DEMO_ACCOUNT} onDone={() => setScreen('inbox')} />}
+        ? <Inbox lastSent={lastSent} onCompose={() => setScreen('compose')} />
+        : (
+          <Compose
+            api={api}
+            self={DEMO_ACCOUNT}
+            onDone={() => setScreen('inbox')}
+            onSend={async (result) => {
+              // WBS 10.4 seals on this device; the ApiClient only ever receives the sealed package.
+              await api.send(await sealComposition(result, DEMO_ACCOUNT));
+              setLastSent(`Sent “${result.title}” to ${result.recipients.join(', ')}.`);
+            }}
+          />
+        )}
     </>
   );
 }
 
 /** Placeholder until fetch and sync (WBS 11.1) can list real packages. */
-function Inbox({ onCompose }: { onCompose(): void }) {
+function Inbox({ lastSent, onCompose }: { lastSent: string | null; onCompose(): void }) {
   return (
     <main>
       <h1>Inbox</h1>
+      {lastSent && <p className="note" role="status">{lastSent}</p>}
       <section className="card">
         <p>Nothing here yet. Received and sent items will appear here once fetch and sync (WBS 11.1) is built.</p>
         <button type="button" onClick={onCompose}>Protect something</button>
