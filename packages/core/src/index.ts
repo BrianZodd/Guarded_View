@@ -31,6 +31,10 @@ export type {
   FaceObservation,
   LocationAssessment,
   LocationStatus,
+  ObjectAssessment,
+  ObjectDetection,
+  ObjectStatus,
+  ScreenObservation,
   SituationalAssessment,
 } from './assessment.ts';
 export { evaluateAccess } from './decision.ts';
@@ -43,6 +47,7 @@ export type {
   VerdictStatus,
   ViewerEvent,
   ViewerState,
+  ViewerTally,
 } from './decision.ts';
 export type { DeviceIdentity, Jwk, PackageView, ProtectedPackage } from './envelope.ts';
 export type {
@@ -53,6 +58,28 @@ export type {
   PushMessage,
   SaSummary,
   SourceEvent,
+  ViewerTotalReport,
 } from './protocol.ts';
 export { ScriptedAssessor, assessmentWithFaces } from './fakes.ts';
 export { createKeyReleaseGate, type KeyReleaseResult } from './keyRelease.ts';
+export {
+  RECORDING_DEVICE_LABELS,
+  countFaces,
+  evaluate,
+  evaluateRestriction,
+  haversineM,
+  startTally,
+  summarize,
+  tallyViewers,
+} from './evaluate.ts';
+export { effectiveRestrictions, isNewRefusal, reduceViewer } from './viewerMachine.ts';
+
+export {
+  bindingAad,
+  decryptContent,
+  encryptContent,
+  fromBase64Url,
+  generateContentKey,
+  toBase64Url,
+} from './crypto.ts';
+export type { EncryptedContent } from './crypto.ts';

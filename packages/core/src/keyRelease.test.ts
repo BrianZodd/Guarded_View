@@ -4,7 +4,7 @@ import { assessmentWithFaces } from './fakes.ts';
 import { parseRestrictionSet } from './restrictions.ts';
 
 const set = parseRestrictionSet({ version: 1, restrictions: [{ type: 'ALLOW_PEOPLE', people: ['fergie'] }] });
-const context = { viewerId: 'fergie', sessionMaxFaces: 0, online: true, faceScoreThreshold: 0.5 };
+const context = { viewerId: 'fergie', viewerTally: { total: 0, lastCount: 0 }, online: true, faceScoreThreshold: 0.5, objectScoreThreshold: 0.5 };
 const makeKey = () => crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 
 describe('M9 key released only under ALLOW (FR-20, FR-21, FR-23)', () => {
@@ -27,7 +27,7 @@ describe('M9 key released only under ALLOW (FR-20, FR-21, FR-23)', () => {
     const gate = createKeyReleaseGate(provider);
     const a = assessmentWithFaces(1);
     if (status === 'UNKNOWN') a.camera.status = 'denied';
-    const result = await gate.assessAndRelease(set, a, { ...context, viewerId: 'mallory' });
+    const result = await gate.assessAndRelease(set, a, { ...context, viewerId: status === 'UNKNOWN' ? 'fergie' : 'mallory' });
     expect(result.decision.verdicts[0]?.status).toBe(status);
     expect(result.key).toBeNull();
     expect(provider).not.toHaveBeenCalled();

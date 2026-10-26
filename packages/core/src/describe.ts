@@ -22,7 +22,7 @@ export function describeRestriction(r: Restriction): string {
     case 'ALLOWED_LOCATION':
       return `This can only be opened within ${formatDistance(r.radiusM)} of the place the sender chose.`;
     case 'NO_EXT_RECORDING':
-      return 'The sender asks that this not be recorded or photographed.';
+      return 'No other phone may be in view of the camera while this is open.';
     case 'NO_EXT_DISPLAY':
       return 'This cannot be shown on a second screen or projector.';
     case 'RECORD_SA':
@@ -44,6 +44,12 @@ export function describeUnmet(r: Restriction, reason: string): string {
       return 'We cannot see you. Face the camera and make sure it is not covered.';
     case 'TOO_MANY_FACES':
       return 'Someone else can see the screen.';
+    case 'VIEWER_LIMIT_REACHED':
+      return 'As many people as the sender allowed have already seen this.';
+    case 'RECORDING_DEVICE':
+      return 'Another phone can be seen near the screen. Put it away to view this.';
+    case 'RECORDING_CHECK_UNAVAILABLE':
+      return 'We cannot check for other phones near the screen right now.';
     case 'NOT_ALLOWED_PERSON':
       return 'This was not sent to you.';
     case 'DENIED_PERSON':
@@ -57,7 +63,7 @@ export function describeUnmet(r: Restriction, reason: string): string {
     case 'EXTERNAL_DISPLAY':
       return 'Disconnect the second screen to view this.';
     case 'DISPLAY_UNKNOWN':
-      return 'This device cannot confirm that no second screen is connected.';
+      return 'This device cannot confirm that no second screen or projector is connected.';
     case 'CONSENT_REFUSED':
       return 'You declined to let the sender see your surroundings.';
     case 'NOT_IMPLEMENTED':

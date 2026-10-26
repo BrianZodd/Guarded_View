@@ -34,8 +34,12 @@ export interface ProtectedPackage {
   recipients: Record<string, string>;
 }
 
-/** What the recipient sees in the inbox and viewer: the package minus every wrapped key. */
-export type PackageView = Omit<ProtectedPackage, 'recipients'> & { revoked: boolean };
+/**
+ * What the recipient sees in the inbox and viewer: the package minus every wrapped key.
+ * `viewerTotal` is the requesting recipient's persisted running viewer total (patent (2)); 0 before
+ * their first view. The server stores it and never evaluates it.
+ */
+export type PackageView = Omit<ProtectedPackage, 'recipients'> & { revoked: boolean; viewerTotal: number };
 
 /** RFC 7517 JSON Web Key. Structurally compatible with the browser's and Node's JsonWebKey. */
 export interface Jwk {

@@ -15,7 +15,7 @@ import { createBrowserAssessor, type BrowserAssessor } from './browserAssessor.t
  */
 
 const TICK_MS = 2000;
-const REQUEST = { needLocation: true, needDisplay: true, keepFrame: false } as const;
+const REQUEST = { needLocation: true, needDisplay: true, needObjects: false, keepFrame: false } as const;
 const TEST_RESTRICTIONS: RestrictionSet = {
   version: 1,
   restrictions: [
@@ -26,9 +26,9 @@ const TEST_RESTRICTIONS: RestrictionSet = {
 
 const TEST_CONTEXT: EvaluationContext = {
   viewerId: 'fergie',
-  sessionMaxFaces: 0,
+  viewerTally: { total: 0, lastCount: 0 },
   online: navigator.onLine,
-  faceScoreThreshold: 0.5,
+  faceScoreThreshold: 0.5, objectScoreThreshold: 0.5,
 };
 function percentile(sorted: number[], p: number): number | null {
   if (sorted.length === 0) return null;

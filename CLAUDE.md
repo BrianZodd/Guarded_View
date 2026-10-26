@@ -1,11 +1,11 @@
 # Guarded View — project memory
 
-Senior design project P18, FAU EGN 4950C Engineering Design 2, Fall 2026, Group 4. Privacy-preserving
+Senior design project P18, FAU EGN 4950C Engineering Design 2, Fall 2026, Group 14 (Group 4 in ED1). Privacy-preserving
 content sharing with situational-awareness access control. Implements **U.S. Patent 11,055,437 B2**
 (Kalva, Kommireddy; assigned to FAU). Sponsor: Dr. Hari Kalva, FAU EECS.
 
 ## Index
-- [Where this repo sits](#where-this-repo-sits) — the Academic Endeavors workspace around it and the rules that come with it.
+- [Where this repo sits](#where-this-repo-sits) — inside the Academic Endeavors umbrella; its rules load too.
 - [What this is](#what-this-is) — one paragraph, and where the requirements live.
 - [Invariants](#invariants) — the non-negotiables. Read before any plan.
 - [Team and ownership](#team-and-ownership) — who owns which subsystem and package folder.
@@ -19,28 +19,10 @@ content sharing with situational-awareness access control. Implements **U.S. Pat
 
 ## Where this repo sits
 
-This repo is a folder inside Brian's school workspace, `Academic_Endeavors/`, which is connected to
-Claude Cowork and holds his real coursework, not a scratch copy. Its `CLAUDE.md` and `README.md` (two
-levels up from the class folder) are in force here and load automatically; the short version:
-
-- Path: `Academic_Endeavors/Academic Workspace/Current Classes/Engineering Design 2/Guarded_View/`.
-  The class folder around it has `01_CourseInfo`, `02_Assignments`, `03_ProgressReports`,
-  `04_Project_P18_GuardedView/{01_Requirements,02_Design,03_Reports,04_Reference}`, `05_Research`.
-- **Code lives here. Course deliverables do not.** Weekly reports go in `03_ProgressReports/` as
-  `YYYY-MM-DD-Progress-Report-Grp-4.pdf` (date = the Monday of the week reported). Design and report
-  documents for the course go in `04_Project_P18_GuardedView/`. Never save a deliverable at a folder
-  root or in this repo.
-- **Never delete anything in the workspace; ask before moving or renaming in bulk.** Inside this repo
-  normal git hygiene applies, but the folders around it are Brian's filing system.
-- ED1 (Summer 2026) is closed and graded: `Academic Workspace/FAU Classes/2026 Summer/Engineering
-  Design 1/`. Read from it (SRS, proposal with WBS and milestones, patent, report rubric); never write.
-- The Cowork briefing that started this build is
-  `04_Project_P18_GuardedView/04_Reference/ClaudeCode_BuildBriefing_P18_GuardedView.md`. Where it
-  disagrees with this file or `DECISIONS.md`, this repo wins; the briefing predates the stack decisions.
-- Anything written as Brian's own submission follows `90_Templates/WritingStyle_Reference.md` at the
-  workspace root: casual first person, plain words, no bullet lists inside prose. Never draft another
-  group member's task description; the course forbids it.
-- Brian dictates by voice; read for intent and confirm a mis-heard word only when it changes the action.
+This repo lives inside Brian's school workspace, `Academic_Endeavors/`, which is the Claude Code project
+root for all his coursework. That root `CLAUDE.md` holds the workspace rules (deliverables go in the class
+folder's `Assignments/` and `Weekly Reports/`, never in this repo; never delete; ED1 is read-only; writing
+voice; never draft a teammate's section) and loads alongside this file. Inside this tree, this file wins.
 
 ## What this is
 
@@ -53,8 +35,9 @@ summary of the situation and decides. Doubt always resolves to concealing.
 
 Requirements are FR-01..FR-25 and NFR-01..NFR-25 in the SRS. Requirement text lives in
 `TEST-RECORD.md` here; the SRS PDF and the proposal (WBS, milestones) are in Brian's ED1 folder,
-`Academic Workspace/FAU Classes/2026 Summer/Engineering Design 1/04_Project_P18_GuardedView/`.
-The patent PDF is in that folder's `05_Research/`. **Do not modify anything in the ED1 folder.**
+`Academic Workspace/FAU Classes/2026 Summer/Engineering Design 1/`, under
+`Assignments/Module 8 - Project Design and SRS/` and `Assignments/Module 12 - Main Project Proposal/`.
+The patent PDF is in that folder's `Guarded View Resources/`. **Do not modify anything in the ED1 folder.**
 
 ## Invariants
 
@@ -147,13 +130,13 @@ in `decision.ts` implement both.
 | Type | Patent | Status | How |
 |---|---|---|---|
 | `NUM_VIEWERS` | (1), cl. 4 | **real** | faces with score ≥ threshold ≤ max; 0 faces = UNKNOWN |
-| `MAX_VIEWERS` | (2) | **real** | running max of face count over the session ≤ max |
+| `MAX_VIEWERS` | (2) | **real** | running total of viewers (rises in face count), persisted per recipient ≤ max |
 | `ALLOW_PEOPLE` | (3), cl. 5 | **real, by account** | viewer's authenticated id ∈ list AND exactly one face |
 | `DENY_PEOPLE` | (4), cl. 6 | **real, by account** | viewer's id ∉ list AND exactly one face |
 | `VIEW_TOGETHER` | (5), cl. 7 | **deferred** | needs face recognition; always UNSATISFIED; hidden in authoring UI |
 | `ALLOWED_LOCATION` | (6), cl. 8 | **real** | haversine with accuracy radius; edge = UNKNOWN |
-| `NO_EXT_RECORDING` | (7), cl. 9 | **advisory** | authored, bound, shown; not detected (SRS 1.2) |
-| `NO_EXT_DISPLAY` | (8), cl. 10 | **real on desktop** | `screen.isExtended`; unsupported (Android) = UNKNOWN |
+| `NO_EXT_RECORDING` | (7), cl. 9 | **real (engine); SS2 detector pending** | EfficientDet-Lite0 `cell phone` ≥ threshold = UNSATISFIED; no check = UNKNOWN |
+| `NO_EXT_DISPLAY` | (8), cl. 10 | **real on desktop** | one built-in screen and not extended; else UNKNOWN (Android, mirroring invisible) |
 | `RECORD_SA` | (9), cl. 11 | **real** | consent-gated; one frame kept for the permit request only |
 
 Identity by account is patent-consistent: col. 5 l. 40 lists email address and numeric identifier
@@ -174,8 +157,8 @@ alongside biometrics as ways to identify individuals.
 ## Working rules
 
 - `main` is deployable. Work on branches named `<owner>/<wbs>-<slug>`, e.g. `fergie/1.2.2-face-detector`.
-  Open a pull request; one other member reviews; CI must be green. This is the branching model
-  from WBS 1.5.1 and it is enforced by convention (free private repos cannot enforce it).
+  Open a pull request and merge it once CI is green. Brian's PRs do not wait for a teammate review
+  (his standing call, 2026-10-04); never block on or ask for one.
 - Commit messages: `<area>: <what> (FR-xx, NFR-yy)`. Small commits, one task each. Each commit is
   a line of evidence for that week's progress report.
 - Tests are named after the requirement they prove where one applies.

@@ -58,7 +58,9 @@ state and the three-way `PermitResponse`.
 ## 3. Non-goals and honest limits
 
 - No face recognition. Identity is the authenticated account. `VIEW_TOGETHER` is deferred.
-- No detection of external recording devices. `NO_EXT_RECORDING` is advisory, per SRS 1.2.
+- Recording-device detection is a phone-shaped object in the camera view (`cell phone`, EfficientDet-Lite0).
+  A camera outside the front camera's view is not seen. Screen mirroring and casting are invisible to
+  the web, so `NO_EXT_DISPLAY` never claims to rule them out (DECISIONS 2026-09-13).
 - No hardware keystore. Keys are non-extractable `CryptoKey`s in IndexedDB. Documented, not implied.
 - No true memory zeroing. JavaScript cannot guarantee it. We overwrite our own buffer, revoke object
   URLs, drop references, and say exactly that.
@@ -101,8 +103,8 @@ state and the three-way `PermitResponse`.
 
 ## 6. Restriction implementation status
 
-See `CLAUDE.md` "Restriction status". Five real, one real-on-desktop, one advisory, one consent-gated
-real, one deferred. The bare-minimum demo for M4 uses `NUM_VIEWERS` with `max: 1`; that is UC-02 and
+See `CLAUDE.md` "Restriction status". Five real, one real-on-desktop, one real in the engine with its SS2
+detector pending, one consent-gated real, one deferred. Nothing is advisory (DECISIONS 2026-09-13). The bare-minimum demo for M4 uses `NUM_VIEWERS` with `max: 1`; that is UC-02 and
 UC-03 exactly.
 
 ## 7. Architecture
@@ -127,7 +129,7 @@ It has no field that could carry content and SS2 has no import from SS1 or SS3.
   that registered an account can log in as it; only named recipients receive a wrapped key;
   revocation stops future key releases; the camera frame is analysed and dropped.
 - What is not: a compromised recipient device can do anything a recipient can; a second phone pointed
-  at the screen is not detected; an already-open plaintext cannot be recalled; IndexedDB keys are
+  at the screen from outside the front camera's view is not detected; an already-open plaintext cannot be recalled; IndexedDB keys are
   protected by the browser profile, not by hardware.
 
 ## 9. Conflicts flagged for the sponsor
@@ -137,8 +139,8 @@ It has no field that could carry content and SS2 has no import from SS1 or SS3.
 2. **`NO_EXT_DISPLAY` on Android** cannot be determined. Fail-closed today. Sponsor may prefer advisory
    on mobile.
 3. **`VIEW_TOGETHER` deferred.** Authored and bound, never satisfied. Sponsor may want it in M6.
-4. **`NO_EXT_RECORDING` advisory.** Patent claim 9 describes object detection for recording devices.
-   A stretch stage with MediaPipe ObjectDetector detecting "cell phone" is possible after M4.
+4. **`NO_EXT_RECORDING` now enforced** by object detection per claim 9, superseding SRS 1.2's advisory
+   note (DECISIONS 2026-09-13). The sponsor should hear that the SRS and the build differ here.
 5. **Zero faces conceals.** A recipient who looks away for a moment loses the content for a tick.
 
 ## 10. Success criteria

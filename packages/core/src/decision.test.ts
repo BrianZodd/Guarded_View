@@ -22,7 +22,7 @@ function assessment(
 }
 
 function context(viewerId: string): EvaluationContext {
-  return { viewerId, sessionMaxFaces: 0, online: true, faceScoreThreshold: 0.5 };
+  return { viewerId, viewerTally: { total: 0, lastCount: 0 }, online: true, faceScoreThreshold: 0.5, objectScoreThreshold: 0.5 };
 }
 
 describe('account restrictions (FR-14, FR-20, NFR-04)', () => {

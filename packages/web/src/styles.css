@@ -64,3 +64,34 @@ td {
 td:first-child {
   color: #9ca3af;
 }
+.gv-overlay {
+  display: grid;
+  place-items: center;
+  min-height: 12rem;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  border: 1px dashed #4b5563;
+  background: #111827;
+  color: #9ca3af;
+  text-align: center;
+}
+.gv-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.9rem;
+  color: #9ca3af;
+  font-variant-numeric: tabular-nums;
+}
+.gv-strip b {
+  color: #e5e7eb;
+  font-weight: 600;
+}
+.gv-camera {
+  display: block;
+  max-width: 12rem;
+  margin-top: 0.5rem;
+}
+.gv-camera[hidden] {
+  display: none;
+}
