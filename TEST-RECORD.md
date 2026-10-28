@@ -117,3 +117,19 @@ new provider gate. No claim is made that the new provider gate replaces that vie
 Verification after installing the exact merged lockfile (`npm ci --no-audit --no-fund`):
 `npm run check` passes with 153 core tests, 47 web tests and 1 server test (201 total), all typechecks
 and production build. `npm run check-links` passes. Live camera verification remains pending.
+
+## 2026-10-04 — Task 7/8 branch evidence (not merged)
+
+- `packages/web/src/ss1/keyGate.test.ts`: real encryption/decryption, deny and UNKNOWN refuse
+  before decryption, original AAD tamper rejection, owned-buffer clearing, URL revocation,
+  and late-result cancellation on conceal/disarm/re-arm (FR-09, FR-16, FR-21, FR-24, NFR-11).
+- `packages/web/src/ss1/unwrap.test.ts`: RSA-wrapped key becomes non-extractable with decrypt-only
+  usage and works with the allowing gate; malformed wrapped material fails (FR-15, FR-16).
+- `packages/web/src/ss3/useViewerSession.test.ts`: close/revoke during fetch and close during
+  unwrap cannot arm or release; notification payloads contain only control fields.
+- `packages/server/src/notifications.test.ts`: authenticated HTTP plus real WebSocket routing,
+  sender-only responses, recipient isolation, sensor/content rejection, wrapped-key membership
+  and revocation checks, control-only audit rows (FR-14, FR-15, FR-17, FR-24, FR-25, NFR-23).
+- Validation: Node 24.19.0, npm ci, npm run check (all workspace type checks, tests, production
+  build), npm run check-links. The inherited TLS certificate test skips without dev certificates.
+  Browser/phone demonstration, platform keystore and guaranteed memory erasure remain unverified.

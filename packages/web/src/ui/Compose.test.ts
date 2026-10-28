@@ -1,0 +1,250 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { createFakeApi } from '../api.fake.ts';
+import { ApiError } from '../api.http.ts';
+import { Compose, type ComposeResult } from './Compose.tsx';
+import { contentReady, titleFromFileName } from './ContentStep.tsx';
+import { describeContent } from './PreSendSummary.tsx';
+
+/*
+ * The compose flow driven the way a sender uses it: clicks and typing on the rendered screen,
+ * against the in-memory ApiClient. Proves the four-step shape (NFR-18), the recipient list (FR-12),
+ * the restriction builder (FR-11, FR-13) and the pre-send summary (FR-02).
+ */
+
+// React only flushes updates inside act() when this flag is set (same as the ss3 tests).
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  localStorage.clear();
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+/** Renders the flow and lets the account list load. */
+async function render(props: Parameters<typeof Compose>[0]): Promise<void> {
+  await act(async () => {
+    root.render(createElement(Compose, props));
+  });
+}
+
+/** The button whose text is exactly `text`. */
+function button(text: string): HTMLButtonElement {
+  const found = [...container.querySelectorAll('button')].find((b) => b.textContent === text);
+  if (!found) throw new Error(`no button "${text}"`);
+  return found;
+}
+
+/** The checkbox inside the label whose text is exactly `text`. */
+function checkbox(text: string): HTMLInputElement {
+  const label = [...container.querySelectorAll('label')].find((l) => l.textContent?.trim() === text);
+  const input = label?.querySelector('input');
+  if (!input) throw new Error(`no checkbox "${text}"`);
+  return input;
+}
+
+/** The input or textarea of the `.field` label captioned `caption`. */
+function field(caption: string): HTMLInputElement | HTMLTextAreaElement {
+  const label = [...container.querySelectorAll('label.field')].find((l) => l.querySelector('span')?.textContent === caption);
+  const input = label?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+  if (!input) throw new Error(`no field "${caption}"`);
+  return input;
+}
+
+async function click(el: HTMLElement): Promise<void> {
+  await act(async () => {
+    el.click();
+  });
+}
+
+/** Types into a controlled React input: set the DOM value, then fire the input event React listens for. */
+async function type(el: HTMLInputElement | HTMLTextAreaElement, value: string): Promise<void> {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value);
+  await act(async () => {
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+/**
+ * Waits, letting React update, until `check` passes. The account list and the Identity Linker are
+ * asynchronous (the fake makes and imports real RSA keys), so some steps take a moment to settle.
+ */
+async function until(check: () => boolean): Promise<void> {
+  for (let i = 0; i < 300 && !check(); i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+  if (!check()) throw new Error('timed out waiting for the screen to settle');
+}
+
+const peopleLoaded = () => !(container.textContent ?? '').includes('Loading people');
+const linkChecked = () => !(container.textContent ?? '').includes("Checking each person's account");
+
+const currentStep = () => container.querySelector('[aria-current="step"]')?.textContent ?? '';
+
+/** Steps 1 and 2 with a typed message to the given recipients; leaves the flow on step 3. */
+async function fillContentAndRecipients(recipients: string[]): Promise<void> {
+  await click(button('Message'));
+  await type(field('Message'), 'Meet at the lab at 5.');
+  await type(field('Title'), 'Plans');
+  await click(button('Next'));
+  await until(peopleLoaded);
+  for (const person of recipients) await click(checkbox(person));
+  await click(button('Next'));
+}
+
+describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
+  it('NFR-18, FR-02, FR-11, FR-12: content, recipients, restrictions and summary in exactly four steps', async () => {
+    const sent: ComposeResult[] = [];
+    let done = 0;
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => { done++; }, onSend: async (r) => { sent.push(r); } });
+
+    expect(container.querySelectorAll('.steps li')).toHaveLength(4);
+
+    // Step 1: nothing picked, so Next is off until there is a message and a title.
+    expect(currentStep()).toContain('Content');
+    expect(button('Next').disabled).toBe(true);
+    await click(button('Message'));
+    await type(field('Message'), 'Meet at the lab at 5.');
+    await type(field('Title'), 'Plans');
+    expect(button('Next').disabled).toBe(false);
+    await click(button('Next'));
+
+    // Step 2: the account list without the sender; Next is off until someone is ticked.
+    expect(currentStep()).toContain('Recipients');
+    await until(peopleLoaded);
+    expect(() => checkbox('amaurys')).toThrow();
+    expect(button('Next').disabled).toBe(true);
+    await click(checkbox('brian'));
+    await click(button('Next'));
+
+    // Step 3: no restriction yet means no Next; one preset is enough.
+    expect(currentStep()).toContain('Restrictions');
+    expect(button('Next').disabled).toBe(true);
+    expect(container.textContent).toContain('Pick at least one restriction.');
+    await click(button('Only them, alone'));
+    await click(button('Next'));
+
+    // Step 4: the summary uses the recipient's own wording for each restriction.
+    expect(currentStep()).toContain('Review');
+    const summary = container.querySelector('.summary')?.textContent ?? '';
+    expect(summary).toContain('Plans');
+    expect(summary).toContain('Message, 21 characters');
+    expect(summary).toContain('Only you may be in front of the screen.');
+    expect(summary).toContain('Only brian may open this, and only alone.');
+
+    // The Identity Linker (WBS 10.3) checks the names before Send switches on.
+    await until(linkChecked);
+    expect(container.textContent).toContain('Every person is a registered account with a usable key.');
+    await click(button('Send'));
+    expect(sent).toHaveLength(1);
+    const { linked, ...chosen } = sent[0]!;
+    expect(chosen).toEqual({
+      title: 'Plans',
+      content: { kind: 'text', text: 'Meet at the lab at 5.' },
+      recipients: ['brian'],
+      restrictions: { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }, { type: 'ALLOW_PEOPLE', people: ['brian'] }] },
+    });
+    // brian's record carries his public key, usable only for wrapping a content key.
+    expect(linked.map((r) => r.id)).toEqual(['brian']);
+    expect(linked[0]!.wrappingKey.usages).toEqual(['wrapKey']);
+    expect(done).toBe(1);
+  });
+
+  it('without a send function the flow stops at the summary with Send off', async () => {
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {} });
+    await fillContentAndRecipients(['christopher']);
+    await click(checkbox('No second screen or projector'));
+    await click(button('Next'));
+    expect(button('Send').disabled).toBe(true);
+    expect(container.textContent).toContain('Sending is switched off here.');
+    expect(container.textContent).toContain('This cannot be shown on a second screen or projector.');
+  });
+
+  it('FR-12: a recipient whose key cannot be used keeps Send off and says who (WBS 10.3)', async () => {
+    const sent: ComposeResult[] = [];
+    // A server answer whose key for brian is not a real RSA key.
+    const api = { users: async () => [{ id: 'brian', wrappingKey: { kty: 'RSA', n: 'AQAB', e: 'AQAB' } }] };
+    await render({ api, self: 'amaurys', onDone: () => {}, onSend: async (r) => { sent.push(r); } });
+    await fillContentAndRecipients(['brian']);
+    await click(button('Only them, alone'));
+    await click(button('Next'));
+    await until(linkChecked);
+    expect(container.textContent).toContain('The key registered for “brian” cannot protect content');
+    expect(button('Send').disabled).toBe(true);
+    await click(button('Send'));
+    expect(sent).toEqual([]);
+  });
+
+  it('NFR-19: a refused send stays on the review step and shows the Uploader\'s own words', async () => {
+    let done = 0;
+    const onSend = async () => { throw new ApiError(413, 'This is too big to send. Try a smaller photo or a shorter message. Nothing was sent.'); };
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => { done++; }, onSend });
+    await fillContentAndRecipients(['brian']);
+    await click(button('Only them, alone'));
+    await click(button('Next'));
+    await until(linkChecked);
+    await click(button('Send'));
+    expect(container.textContent).toContain('This is too big to send.');
+    expect(currentStep()).toContain('Review');
+    expect(button('Send').disabled).toBe(false);
+    expect(done).toBe(0);
+  });
+
+  it('a switched-on restriction with a bad value blocks Next and says why', async () => {
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {} });
+    await fillContentAndRecipients(['brian']);
+    await click(checkbox('Limit how many people can look at once'));
+    expect(button('Next').disabled).toBe(false);
+    await type(field('people at a time'), '0');
+    expect(button('Next').disabled).toBe(true);
+    expect(container.textContent).toContain('Enter a whole number from 1 to 1000.');
+  });
+
+  it('the summary warns when a recipient is left off the "only these people" list', async () => {
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {} });
+    await fillContentAndRecipients(['brian', 'fergie']);
+    // Switching the list on starts it with both recipients; untick fergie there.
+    await click(checkbox('Only these people may open it'));
+    const lists = container.querySelectorAll('.restriction .checklist');
+    const fergie = [...(lists[0]?.querySelectorAll('label') ?? [])].find((l) => l.textContent === 'fergie')?.querySelector('input');
+    await click(fergie!);
+    await click(button('Next'));
+    expect(container.textContent).toContain('fergie is a recipient but not on the "only these people" list');
+  });
+
+  it('back keeps what was entered, and a failed account list says so instead of showing nobody', async () => {
+    const api = { users: () => Promise.reject(new Error('offline')) };
+    await render({ api, self: 'amaurys', onDone: () => {} });
+    await click(button('Message'));
+    await type(field('Message'), 'hi');
+    await type(field('Title'), 'Note');
+    await click(button('Next'));
+    expect(container.textContent).toContain('The list of people could not be loaded.');
+    await click(button('Back'));
+    expect((field('Title') as HTMLInputElement).value).toBe('Note');
+  });
+
+  it('step 1 needs a photo or a non-blank message, and a title; a photo name suggests the title', () => {
+    const photo = new File([new Uint8Array(2048)], 'beach.day.jpg', { type: 'image/jpeg' });
+    expect(contentReady(null, 'Title')).toBe(false);
+    expect(contentReady({ kind: 'text', text: '   ' }, 'Title')).toBe(false);
+    expect(contentReady({ kind: 'text', text: 'hi' }, '  ')).toBe(false);
+    expect(contentReady({ kind: 'text', text: 'hi' }, 'Title')).toBe(true);
+    expect(contentReady({ kind: 'image', file: photo }, 'Title')).toBe(true);
+    expect(titleFromFileName(photo.name)).toBe('beach.day');
+    expect(describeContent({ kind: 'image', file: photo })).toBe('Photo, 2 KB (beach.day.jpg)');
+  });
+});
