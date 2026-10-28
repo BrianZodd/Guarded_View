@@ -17,7 +17,7 @@ import type { Jwk } from './envelope.ts';
  *   POST /api/packages/:id/revoke  (sender only)                 -> 204
  *   POST /api/packages/:id/events  SourceEvent                   -> 202  (pushed to sender over WS)
  *   POST /api/packages/:id/viewers ViewerTotalReport (recipient)  -> 204  (stored as max(old, new))
- *   POST /api/packages/:id/permit  PermitResponse (sender only)  -> 202  (pushed to recipient over WS)
+ *   POST /api/packages/:id/permit  PermitResponse & { viewerId: string } (sender only)  -> 202  (pushed to recipient over WS)
  *   GET  /api/audit                (own records only)            -> { records: AuditRecord[] }
  *   WS   /ws?token=...             server -> client PushMessage
  */
@@ -65,12 +65,12 @@ export interface ViewerTotalReport {
 }
 
 /**
- * Recipient -> server -> sender. `frameJpeg` is base64url and present only under RECORD_SA + consent.
+ * Recipient -> server -> sender. Control information only; no sensor summaries or frames.
  * REFUSED is patent 726 and PERMIT_REQUEST is 728; the viewer sends both automatically, once per refusal.
  */
 export type SourceEvent =
-  | { kind: 'REFUSED'; at: number; viewerId: string; unmet: RestrictionType[]; summary: SaSummary }
-  | { kind: 'PERMIT_REQUEST'; at: number; viewerId: string; unmet: RestrictionType[]; summary: SaSummary; frameJpeg?: string }
+  | { kind: 'REFUSED'; at: number; viewerId: string; unmet: RestrictionType[] }
+  | { kind: 'PERMIT_REQUEST'; at: number; viewerId: string; unmet: RestrictionType[] }
   | { kind: 'DISPLAYED'; at: number; viewerId: string }
   | { kind: 'CONCEALED'; at: number; viewerId: string; unmet: RestrictionType[] };
 

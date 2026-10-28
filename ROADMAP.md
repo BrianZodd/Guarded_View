@@ -1,5 +1,18 @@
 # Guarded View — Roadmap
 
+## 2026-10-04 — Task 7/8 branch handoff (unmerged)
+
+- Completed: control-only notification and sender-response handlers, wrapped-key broker, real SS1
+  gate and unwrap adapter, SS3 wiring, cancellation/authorization/privacy regression tests.
+- Base: `amaurys/12.2-12.5-backend-stores` at `9d70d3b`; review as a stacked branch after/with PR #6.
+  Earlier entries below describe main before these additions and remain historical evidence.
+- Attempted: ordinary Git clone failed with HTTP 403. The authenticated GitHub connector supplied
+  the files; the complete baseline tree was verified against upstream `ef951253` before changes.
+- Next: teammate review; resolve the control-only versus earlier SA-summary design difference;
+  merge backend prerequisites; connect the full UI, device keystore, sender wrapping and offline
+  notification replay. No claim of a completed end-to-end phone demonstration or FR-07.
+
+
 Living workspace: where the build stands, what is next, and the session handoff. Not auto-loaded.
 Instructions live in `BLUEPRINT.md`; this file owns the state.
 
