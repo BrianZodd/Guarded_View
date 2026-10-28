@@ -7,7 +7,7 @@ import type { KeyGate } from './keyGate.ts';
 /**
  * DEMO ONLY (WBS 13.1, `?demo=e2e`). A key gate for one device playing both sender and recipient:
  * it holds the content key in memory and decrypts with core's `decryptContent` when the hook asks.
- * Never installed by default; `keyGate.ts` still refuses until SS1's gate lands.
+ * Never installed by default; the default is SS1's real gate, which needs the server's key broker.
  */
 
 // nova: stands in for ss1/keyGate.ts plus the server key broker — retire this file once Stage 3
@@ -29,9 +29,12 @@ export function createLocalKeyGate(): KeyGate {
     armGate(key) {
       contentKey = key;
     },
-    async release(pkg) {
+    async release(pkg, decision) {
       if (!contentKey) throw new Error('gate not armed');
       conceal();
+      // Same contract as ss1/keyGate.ts: anything short of a clean ALLOW never decrypts (FR-21).
+      if (decision?.allow !== true || decision.unmet.length !== 0
+          || decision.verdicts.some(v => v.status !== 'SATISFIED')) throw new Error('gate denied');
       const bytes = await decryptContent(contentKey, pkg.iv, pkg.ciphertext, pkg.id, pkg.restrictions);
       plaintext = bytes;
       objectUrl = URL.createObjectURL(new Blob([bytes], { type: pkg.contentType }));
