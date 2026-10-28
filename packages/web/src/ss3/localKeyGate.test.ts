@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RestrictionSet } from '@guarded-view/core';
+import type { AccessDecision, RestrictionSet } from '@guarded-view/core';
 import { createLocalKeyGate, sealLocalPackage, type SealedLocalPackage } from './localKeyGate.ts';
 
 /*
@@ -9,6 +9,7 @@ import { createLocalKeyGate, sealLocalPackage, type SealedLocalPackage } from '.
  */
 
 const ONE_VIEWER: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }] };
+const ALLOW: AccessDecision = { at: 0, allow: true, unmet: [], verdicts: [], latencyMs: 0 };
 const SAMPLE = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
 
 let blobParts: Uint8Array[] = [];
@@ -51,7 +52,16 @@ describe('localKeyGate', () => {
   it('FR-20, claim 1 step 5: refuses to release before an allowing decision arms it', async () => {
     const { pkg } = await sealed();
     const gate = createLocalKeyGate();
-    await expect(gate.release(pkg)).rejects.toThrow('gate not armed');
+    await expect(gate.release(pkg, ALLOW)).rejects.toThrow('gate not armed');
+    expect(created).toEqual([]);
+  });
+
+  it('FR-21: an armed gate still refuses a disallowing decision and decrypts nothing', async () => {
+    const { pkg, key } = await sealed();
+    const gate = createLocalKeyGate();
+    gate.armGate(key);
+    const deny: AccessDecision = { ...ALLOW, allow: false, unmet: ['NUM_VIEWERS'] };
+    await expect(gate.release(pkg, deny)).rejects.toThrow('gate denied');
     expect(created).toEqual([]);
   });
 
@@ -59,7 +69,7 @@ describe('localKeyGate', () => {
     const { pkg, key } = await sealed();
     const gate = createLocalKeyGate();
     gate.armGate(key);
-    const url = await gate.release(pkg);
+    const url = await gate.release(pkg, ALLOW);
     expect(url).toBe('blob:local/1');
     expect(blobParts).toHaveLength(1);
     expect(Array.from(blobParts[0] ?? [])).toEqual(Array.from(SAMPLE));
@@ -70,7 +80,7 @@ describe('localKeyGate', () => {
     const gate = createLocalKeyGate();
     gate.armGate(key);
     const swapped = { ...pkg, restrictions: { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 2 }] } as RestrictionSet };
-    await expect(gate.release(swapped)).rejects.toThrow();
+    await expect(gate.release(swapped, ALLOW)).rejects.toThrow();
     expect(created).toEqual([]);
   });
 
@@ -78,7 +88,7 @@ describe('localKeyGate', () => {
     const { pkg, key } = await sealed();
     const gate = createLocalKeyGate();
     gate.armGate(key);
-    const url = await gate.release(pkg);
+    const url = await gate.release(pkg, ALLOW);
     gate.conceal();
     expect(revoked).toEqual([url]);
     expect((blobParts[0] ?? new Uint8Array([1])).every((b) => b === 0)).toBe(true);
@@ -88,8 +98,8 @@ describe('localKeyGate', () => {
     const { pkg, key } = await sealed();
     const gate = createLocalKeyGate();
     gate.armGate(key);
-    const first = await gate.release(pkg);
-    await gate.release(pkg);
+    const first = await gate.release(pkg, ALLOW);
+    await gate.release(pkg, ALLOW);
     expect(revoked).toEqual([first]);
   });
 
@@ -97,10 +107,10 @@ describe('localKeyGate', () => {
     const { pkg, key } = await sealed();
     const gate = createLocalKeyGate();
     gate.armGate(key);
-    const url = await gate.release(pkg);
+    const url = await gate.release(pkg, ALLOW);
     gate.disarmGate();
     expect(revoked).toEqual([url]);
-    await expect(gate.release(pkg)).rejects.toThrow('gate not armed');
+    await expect(gate.release(pkg, ALLOW)).rejects.toThrow('gate not armed');
   });
 
   it('FR-10, NFR-11: sealing zeroes the caller plaintext and the package carries only ciphertext', async () => {
