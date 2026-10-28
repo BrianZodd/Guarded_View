@@ -95,3 +95,131 @@ td:first-child {
 .gv-camera[hidden] {
   display: none;
 }
+
+/* App shell and compose flow (WBS 5.4, 10.1, 10.2) */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.topbar nav {
+  display: flex;
+  gap: 0.5rem;
+}
+.banner {
+  font-size: 0.85rem;
+  color: #fcd34d;
+}
+button.secondary {
+  background: #374151;
+}
+button[aria-pressed='true'] {
+  outline: 2px solid #93c5fd;
+}
+.segmented button[aria-pressed='false'] {
+  background: #374151;
+}
+.steps {
+  display: flex;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+  color: #9ca3af;
+}
+.steps span {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: #374151;
+}
+.steps .current {
+  color: #e5e7eb;
+}
+.steps .current span {
+  background: #3b82f6;
+}
+.steps .done span {
+  background: #065f46;
+}
+.field {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.5rem;
+}
+.field.inline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.field.inline input {
+  width: 5rem;
+}
+input[type='text'],
+input[type='number'],
+textarea {
+  font: inherit;
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid #374151;
+  background: #111827;
+  color: inherit;
+}
+.segmented,
+.chips,
+.actions,
+.save-preset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+.actions {
+  justify-content: space-between;
+}
+.checklist {
+  display: grid;
+  gap: 0.35rem;
+  border: 0;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+.restriction {
+  border-top: 1px solid #374151;
+  padding-block: 0.5rem;
+}
+.toggle {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-weight: 600;
+}
+.note {
+  font-size: 0.85rem;
+  color: #9ca3af;
+  margin: 0.25rem 0;
+}
+.preview {
+  max-width: 100%;
+  max-height: 16rem;
+  border-radius: 0.5rem;
+}
+.summary dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.75rem;
+}
+.summary dt {
+  color: #9ca3af;
+}
+.summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.summary h2 {
+  font-size: 1rem;
+}
