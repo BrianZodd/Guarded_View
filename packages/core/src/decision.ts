@@ -1,3 +1,6 @@
+import type { SituationalAssessment } from './assessment.ts';
+import type { RestrictionSet } from './restrictions.ts';
+import { evaluate } from './evaluate.ts';
 import type { RestrictionType } from './restrictions.ts';
 
 /**
@@ -93,4 +96,11 @@ export interface AuditRecord {
   allow: boolean;
   unmet: RestrictionType[];
   latencyMs: number;
+}
+/** Compatibility entry point for 14.2 and the local M9 gate; all rules live in evaluate.ts. */
+export function evaluateAccess(
+  set: RestrictionSet, assessment: SituationalAssessment, context: EvaluationContext,
+): AccessDecision {
+  const startedAt = Date.now();
+  return evaluate(set, assessment, context, startedAt, Date.now());
 }

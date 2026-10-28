@@ -66,3 +66,54 @@ Fill in as work lands; do not wait for November. Tag the commit or test that pro
 | NFR-23 | Process all camera data on device; never transmit it | High | SS2 | I | `web/src/ss2/browserAssessor.ts`: no network call anywhere in `ss2/`; `frameJpeg` only when `keepFrame` | pass, inspection (2026-09-06) |
 | NFR-24 | Discard camera data immediately after each assessment; retain no images | High | SS2 | I | `web/src/ss2/browserAssessor.ts`: one pass per tick, probe canvas cleared, no frame stored; `frameJpeg` only under RECORD_SA consent | pass, inspection (2026-09-06) |
 | NFR-25 | Retain access decision records no longer than 90 days | Medium | server | T | `server/src/db.test.ts` | pass (2026-09-06) |
+
+## 2026-10-25 — Fergie: 14.2 identity restrictions and M9 local key gate
+
+Task labels supplied by Fergie: Task 4.2, 14.2 Identity-Based Restrictions (due 2026-10-25),
+and Task 4.1, M9 Key Released Only Under ALLOW (due 2026-10-24).
+
+| Scope | Evidence | Recorded result |
+|---|---|---|
+| 14.2 account membership | `packages/core/src/decision.test.ts`: allow-listed, unlisted, denied and non-denied accounts; overlapping lists | pass, automated |
+| 14.2 confident single viewer | Same suite: zero/multiple faces, all non-ok camera states, below/at threshold, missing account | pass, automated |
+| M9 local SS3-to-SS1 gate | `packages/core/src/keyRelease.test.ts`: real non-extractable AES-GCM encrypt/decrypt round trip after ALLOW | pass, automated |
+| M9 withhold | Same suite: UNSATISFIED/UNKNOWN never call provider; another restriction can block an allowed identity | pass, automated |
+| M9 asynchronous release | Same suite: late key discarded after conceal/new refusal; invalid sets and provider errors fail closed; extractable key rejected | pass, automated |
+| Integration checks | `npm run check`: typecheck all workspaces, 153 core tests, 47 web tests, 1 server test, web production build | pass, 2026-10-25 |
+| Demo | `packages/web/src/ss2/AssessorDemo.tsx`, `?demo=ss2`: account/restriction selectors, per-restriction verdicts, demo key status | build/typecheck pass; live camera demonstration pending |
+
+### Scope and remaining integration
+
+These tests verify local restriction evaluation and the local key-release gate. They do not prove
+FR-14 authentication or FR-15 broker authorization. The server currently exposes only health and
+WebSocket scaffolding; the authenticated key endpoint and SS1 wrapping/unwrapping are absent.
+The provider injected into `createKeyReleaseGate` is the SS1 integration seam. The demo provider
+creates a fresh non-extractable AES-GCM key; it does not fetch a sender's content key. Account
+selection in the SS2 demo is explicitly labelled as a demo, not authentication. That demo shows no content; main also provides a separate local encrypted-content demo at `?demo=e2e`.
+The local M9 gate retains no key; any integrating viewer must drop its key/plaintext on conceal.
+
+### Live demonstration to capture
+
+Run `npm run dev`, open `https://localhost:5173/?demo=ss2` in desktop Chrome and permit camera
+use. With exactly one confident face and one verified built-in screen (no extended display), choose ALLOW_PEOPLE + fergie:
+expect SATISFIED and demo key released. Stop before changing account or restriction. Repeat with
+ALLOW_PEOPLE + mallory (NOT_ALLOWED_PERSON), DENY_PEOPLE + fergie (DENIED_PERSON), and
+DENY_PEOPLE + mallory (SATISFIED). Cover the lens or introduce a second person: expect key
+withheld. Stop: expect key withheld. An unsupported display check also withholds; this is expected.
+Screenshots of these outcomes are additional manual evidence, not yet recorded as completed.
+
+### Integration with current main (2026-10-25)
+
+Merged main at `a605f6b` into the feature branch and resolved the roadmap, exports and SS2 demo
+conflicts. The shared engine in `packages/core/src/evaluate.ts` remains the source of all restriction
+rules, including the team's existing identity checks; the 14.2 addition rejects a missing account.
+`evaluateAccess` in `decision.ts` is now only a compatibility wrapper over that engine. This avoids
+replacing main's location accuracy, external-display, recording-device and viewer-total enforcement.
+Fixtures use `viewerTally`, `objectScoreThreshold` and `needObjects` from the updated contracts.
+The nine local M9 tests now run against that same engine. The team's existing web session and
+renderer tests also pass; those demonstrate the current viewer orchestration, separately from the
+new provider gate. No claim is made that the new provider gate replaces that viewer's key-gate port.
+
+Verification after installing the exact merged lockfile (`npm ci --no-audit --no-fund`):
+`npm run check` passes with 153 core tests, 47 web tests and 1 server test (201 total), all typechecks
+and production build. `npm run check-links` passes. Live camera verification remains pending.

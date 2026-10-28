@@ -76,6 +76,7 @@ export function evaluateRestriction(r: Restriction, sa: SituationalAssessment, c
       return total <= r.max ? ok(t) : unsat(t, 'VIEWER_LIMIT_REACHED');
     }
     case 'ALLOW_PEOPLE': {
+      if (!ctx.viewerId.trim()) return unknown(t, 'NOT_ALLOWED_PERSON');
       if (!r.people.includes(ctx.viewerId)) return unsat(t, 'NOT_ALLOWED_PERSON');
       const gate = cameraGate(sa, t); if (gate) return gate;
       const n = countFaces(sa, ctx.faceScoreThreshold);
@@ -83,6 +84,7 @@ export function evaluateRestriction(r: Restriction, sa: SituationalAssessment, c
       return n === 1 ? ok(t) : unsat(t, 'TOO_MANY_FACES');
     }
     case 'DENY_PEOPLE': {
+      if (!ctx.viewerId.trim()) return unknown(t, 'NOT_ALLOWED_PERSON');
       if (r.people.includes(ctx.viewerId)) return unsat(t, 'DENIED_PERSON');
       const gate = cameraGate(sa, t); if (gate) return gate;
       const n = countFaces(sa, ctx.faceScoreThreshold);

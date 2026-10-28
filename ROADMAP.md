@@ -248,3 +248,14 @@ The first fall report covers Mon 31 Aug – Sun 6 Sep and is due Mon 7 Sep 2026.
     `SenderPrompt`, `api.ts`; his compose branch is pushed, not merged); Stage 7 merged (his gateway
     and stores branches, plus Christopher's key release broker and the push channel). Then
     `localKeyGate.ts` and `?demo=e2e` retire.
+
+## Session handoff — 2026-10-25 (Fergie)
+
+- Completed: 14.2 account restriction checks with confident-single-viewer enforcement; local M9
+  key-release gate; identity/key status in the SS2 demo; automated evidence in `TEST-RECORD.md`.
+  Resolved conflicts with main at `a605f6b`; uses the shared `evaluate.ts` rules rather than a second engine.
+- Validation: `npm run check` passed (153 core tests, 47 web tests, 1 server test, all typechecks, production build; documentation links pass).
+- Not completed: authenticated broker key delivery and SS1 wrapping/key-gate integration are absent from this
+  checkout; live camera/screenshots have not been verified in this session.
+- Next: connect SS1 key acquisition through `createKeyReleaseGate`, run the manual demonstration
+  in the test record, and complete authenticated end-to-end verification before claiming full M9.
