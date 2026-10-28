@@ -37,6 +37,7 @@ export type {
   ScreenObservation,
   SituationalAssessment,
 } from './assessment.ts';
+export { evaluateAccess } from './decision.ts';
 export type {
   AccessDecision,
   AuditRecord,
@@ -60,6 +61,7 @@ export type {
   ViewerTotalReport,
 } from './protocol.ts';
 export { ScriptedAssessor, assessmentWithFaces } from './fakes.ts';
+export { createKeyReleaseGate, type KeyReleaseResult } from './keyRelease.ts';
 export {
   RECORDING_DEVICE_LABELS,
   countFaces,
