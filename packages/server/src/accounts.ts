@@ -1,6 +1,6 @@
 import type { webcrypto } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { DeviceIdentity, Jwk } from '@guarded-view/core';
+import type { AccountEntry, DeviceIdentity, Jwk } from '@guarded-view/core';
 import { HttpError, json, readJson, type Handler } from './router.ts';
 
 /**
@@ -74,12 +74,6 @@ export function registerIdentity(db: DatabaseSync, identity: DeviceIdentity, now
   const result = db.prepare('INSERT OR IGNORE INTO identities (id, signing_jwk, wrapping_jwk, created_at) VALUES (?, ?, ?, ?)')
     .run(identity.id, JSON.stringify(identity.signingKey), JSON.stringify(identity.wrappingKey), now);
   return Number(result.changes) === 1;
-}
-
-/** One line of the account list: who they are and the public key a sender wraps content keys for. */
-export interface AccountEntry {
-  id: string;
-  wrappingKey: Jwk;
 }
 
 /** Every registered account, in name order. Signing keys are left out; only the server needs those. */

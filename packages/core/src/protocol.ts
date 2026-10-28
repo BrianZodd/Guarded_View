@@ -1,5 +1,6 @@
 import type { RestrictionSet, RestrictionType } from './restrictions.ts';
 import type { LocationAssessment } from './assessment.ts';
+import type { Jwk } from './envelope.ts';
 
 /**
  * Server API and WebSocket message shapes. The server stores and routes; it never decides
@@ -16,7 +17,7 @@ import type { LocationAssessment } from './assessment.ts';
  *   POST /api/packages/:id/revoke  (sender only)                 -> 204
  *   POST /api/packages/:id/events  SourceEvent                   -> 202  (pushed to sender over WS)
  *   POST /api/packages/:id/viewers ViewerTotalReport (recipient)  -> 204  (stored as max(old, new))
- *   POST /api/packages/:id/permit  PermitResponse (sender only)  -> 202  (pushed to recipient over WS)
+ *   POST /api/packages/:id/permit  PermitResponse & { viewerId: string } (sender only)  -> 202  (pushed to recipient over WS)
  *   GET  /api/audit                (own records only)            -> { records: AuditRecord[] }
  *   WS   /ws?token=...             server -> client PushMessage
  */
@@ -26,6 +27,15 @@ export interface AuthVerifyRequest {
   nonce: string;
   /** ECDSA P-256 SHA-256 signature over utf8(nonce), base64url. */
   signature: string;
+}
+
+/**
+ * One entry of GET /api/users: an account and the public RSA-OAEP key a sender wraps content keys
+ * for (BLUEPRINT.md Stage 6 step 4). Signing keys stay on the server; only it checks logins.
+ */
+export interface AccountEntry {
+  id: string;
+  wrappingKey: Jwk;
 }
 
 export type KeyRefusalReason = 'NOT_RECIPIENT' | 'REVOKED' | 'UNKNOWN_PACKAGE';
@@ -55,12 +65,12 @@ export interface ViewerTotalReport {
 }
 
 /**
- * Recipient -> server -> sender. `frameJpeg` is base64url and present only under RECORD_SA + consent.
+ * Recipient -> server -> sender. Control information only; no sensor summaries or frames.
  * REFUSED is patent 726 and PERMIT_REQUEST is 728; the viewer sends both automatically, once per refusal.
  */
 export type SourceEvent =
-  | { kind: 'REFUSED'; at: number; viewerId: string; unmet: RestrictionType[]; summary: SaSummary }
-  | { kind: 'PERMIT_REQUEST'; at: number; viewerId: string; unmet: RestrictionType[]; summary: SaSummary; frameJpeg?: string }
+  | { kind: 'REFUSED'; at: number; viewerId: string; unmet: RestrictionType[] }
+  | { kind: 'PERMIT_REQUEST'; at: number; viewerId: string; unmet: RestrictionType[] }
   | { kind: 'DISPLAYED'; at: number; viewerId: string }
   | { kind: 'CONCEALED'; at: number; viewerId: string; unmet: RestrictionType[] };
 
