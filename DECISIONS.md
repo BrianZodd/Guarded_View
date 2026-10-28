@@ -235,3 +235,30 @@ the assessor reports `absent` and the content stays concealed. That is the corre
 result, but the real webcam was right there. Fergie's fix: on `NotReadableError`, retry each
 `videoinput` by `deviceId` before giving up. Worked around for the demo by choosing the real sensor in
 Chrome's camera setting.
+
+## 2026-10-04 — Christopher Task 7 and Task 8 branch
+
+- Based on Amaurys's backend-stores revision `9d70d3b`, which already includes his gateway.
+  The new branch adds handlers through the existing route table; it does not replace his server.
+- Christopher explicitly requested control-only notifications. REFUSED and PERMIT_REQUEST now
+  carry kind, timestamp, authenticated viewer id and unmet restriction types only. Sensor summaries,
+  frames, content and keys are rejected by the server, not merely omitted by the client.
+  **For Brian's review:** this intentionally differs from the earlier patent-728 summary/frame plan
+  in BLUEPRINT.md and CLAUDE.md. Do not claim that the original SA-sharing requirement is complete;
+  the control-only requirement supplied for this task takes precedence for this branch.
+- Sender responses use the existing REMOVE / REPLACE / DENY vocabulary. REMOVE all restrictions
+  grants a permit; REMOVE selected types relaxes those types; REPLACE updates the effective set.
+  The request includes viewerId to prevent broadcasting a recipient-specific response to everybody.
+  Original encrypted restrictions remain unchanged for AES-GCM AAD. Revoke remains Amaurys's route.
+- Notifications and responses are audited and pushed only to the authorized account. A 202 response
+  includes the count of live sockets reached. This is live delivery, not a durable offline inbox:
+  reconnect replay, acknowledgements, deduplication and sender UI are follow-up integration work.
+- The real SS1 gate replaces the refusing default behind Brian's port. Its release contract now
+  requires the current AccessDecision. Denied/UNKNOWN decisions cannot invoke decryption; async
+  decryption is invalidated by conceal/disarm/re-arm. SS3 also checks liveness after fetch and unwrap.
+- The gate accepts non-extractable AES-256-GCM keys only. RSA-OAEP SHA-256 unwrap is provided for
+  the existing injected unwrap callback. Device identity persistence and sender wrapping remain
+  separate Stage 3 work. The server broker returns only the caller's wrapped key, never plaintext.
+- Conceal overwrites the owned plaintext array and revokes its Blob URL; disarm also drops the key
+  reference. JavaScript cannot guarantee zeroization of browser-managed CryptoKey or Blob memory.
+  FR-07 platform-keystore completion and guaranteed zeroization are not claimed.

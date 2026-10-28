@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import {
-  evaluate, effectiveRestrictions, hasRestriction, isNewRefusal, reduceViewer, startTally, summarize,
-  tallyViewers, toBase64Url,
+  evaluate, effectiveRestrictions, hasRestriction, isNewRefusal, reduceViewer, startTally,
+  tallyViewers,
   type AccessDecision, type Assessor, type KeyRefusal, type PackageView, type PermitResponse,
   type RestrictionType, type SourceEvent, type ViewerEvent, type ViewerState,
 } from '@guarded-view/core';
@@ -11,8 +11,8 @@ import { armGate, conceal, disarmGate, release } from './keyGate.ts';
  * WBS 1.3.3-1.3.5. The tick loop: assess, evaluate, reduce, and drive the key gate. The numbered
  * marks below are the ORDERING CONTRACT at the top of `core/src/viewerMachine.ts`; the reducer is
  * pure and cannot enforce them, so this file is where they are kept and where they are proved
- * (`useViewerSession.test.ts`). `keyGate.ts` here is SS3's port onto SS1's gate (DECISIONS.md
- * 2026-09-20); it is a stand-in until Stage 3 lands and refuses to release until one is installed.
+ * (`useViewerSession.test.ts`). `keyGate.ts` here is SS3's port onto SS1's real gate.
+ * Mount a fresh hook for each package; only one viewer session owns the device gate at a time.
  */
 
 export const TICK_MS = 2000;
@@ -55,6 +55,7 @@ export function useViewerSession(
     if (prev === 'VISIBLE' && next !== 'VISIBLE') { conceal(); epoch.current += 1; setObjectUrl(null); } // contract 1
     if (next === 'VISIBLE' && prev !== 'VISIBLE') lastSent.current = null;                                // contract 5
     if (event.kind === 'PERMIT_GRANTED') lastSent.current = null;                                          // contract 5
+    if (next === 'CLOSED' || next === 'REVOKED') { disarmGate(); keyArmed.current = false; }
     stateRef.current = next;
     dispatch(event);
     return next;
@@ -74,7 +75,7 @@ export function useViewerSession(
       needLocation: hasRestriction(set, 'ALLOWED_LOCATION') !== undefined,
       needDisplay: hasRestriction(set, 'NO_EXT_DISPLAY') !== undefined,
       needObjects: hasRestriction(set, 'NO_EXT_RECORDING') !== undefined,
-      keepFrame: hasRestriction(set, 'RECORD_SA') !== undefined && recordSaConsent === true,
+      keepFrame: false, // Task 7 notifications carry control information only.
     };
     const live = () => !cancelled && stateRef.current !== 'REVOKED' && stateRef.current !== 'CLOSED';
 
@@ -105,21 +106,22 @@ export function useViewerSession(
           if (!keyArmed.current) {                                                                         // contract 2
             const wrapped = await api.requestKey(pkg.id);
             if (typeof wrapped !== 'string') { transition({ kind: 'REVOKED' }); return; }
-            armGate(await unwrap(wrapped));
+            if (!live() || epoch.current !== mine || stateRef.current !== 'VISIBLE') return;
+            const key = await unwrap(wrapped);
+            if (!live() || epoch.current !== mine || stateRef.current !== 'VISIBLE') return;
+            armGate(key);
             keyArmed.current = true;
           }
-          const url = await release(pkg);
+          const url = await release(pkg, d);
           if (!live() || epoch.current !== mine || stateRef.current !== 'VISIBLE') { conceal(); return; } // contract 3
           setObjectUrl(url);
         }
 
         if (isNewRefusal(next, d, lastSent.current) && navigator.onLine) {                                // contract 5
-          const summary = summarize(sa, DEFAULT_FACE_THRESHOLD);
           const at = Date.now();
-          await api.sendEvent(pkg.id, { kind: 'REFUSED', at, viewerId, unmet: d.unmet, summary });
+          await api.sendEvent(pkg.id, { kind: 'REFUSED', at, viewerId, unmet: d.unmet });
           await api.sendEvent(pkg.id, {
-            kind: 'PERMIT_REQUEST', at, viewerId, unmet: d.unmet, summary,
-            ...(sa.frameJpeg ? { frameJpeg: toBase64Url(sa.frameJpeg) } : {}),
+            kind: 'PERMIT_REQUEST', at, viewerId, unmet: d.unmet,
           });
           lastSent.current = d.unmet;
           if (live() && stateRef.current === 'CONCEALED') transition({ kind: 'PERMIT_REQUESTED' });
@@ -134,7 +136,7 @@ export function useViewerSession(
     return () => { cancelled = true; clearTimeout(timer); failClosed(); };
   }, [assessor, pkg, viewerId, recordSaConsent, permit]);
 
-  useEffect(() => () => { disarmGate(); void assessor?.stop(); }, [assessor]);
+  useEffect(() => () => { disarmGate(); keyArmed.current = false; void assessor?.stop(); }, [assessor, pkg]);
 
   return { state, decision, objectUrl, send: (event) => { transition(event); } };
 }
