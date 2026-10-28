@@ -133,10 +133,13 @@ test('FR-14: challenge, signed nonce and token open the gate to a protected rout
   const token = await login(base, device);
   // The token names the account that signed.
   assert.equal(authenticate(db, `Bearer ${token}`), 'amaurys');
-  // Past the gate: the route answers 501 (its handler is a later task), not 401.
+  // Past the gate: the inbox answers (empty for a new account) instead of 401.
   const res = await fetch(`${base}/api/inbox`, { headers: { authorization: `Bearer ${token}` } });
-  assert.equal(res.status, 501);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { packages: [] });
   assert.equal(res.headers.get('cache-control'), 'no-store');
+  // A route whose task has not landed is also past the gate: 501, not 401.
+  assert.equal((await fetch(`${base}/api/audit`, { headers: { authorization: `Bearer ${token}` } })).status, 501);
 });
 
 test('FR-14: a signed nonce works once; replaying it is refused', async (t) => {
@@ -201,8 +204,8 @@ test('public routes answer without a token; unknown paths are 404 and wrong meth
   assert.equal(challenge.status, 200);
   // 32 random bytes are 43 base64url characters.
   assert.equal(((await challenge.json()) as { nonce: string }).nonce.length, 43);
-  // Registration is public (it is how a device gets an identity), so it is not a 401; its handler is WBS 12.5.
-  assert.equal((await fetch(`${base}/api/identity/register`, { method: 'POST' })).status, 501);
+  // Registration is public (it is how a device gets an identity), so an empty request is a 400, not a 401.
+  assert.equal((await fetch(`${base}/api/identity/register`, { method: 'POST' })).status, 400);
 
   assert.equal((await fetch(`${base}/api/nothing-here`)).status, 404);
   const wrongMethod = await fetch(`${base}/api/health`, { method: 'POST' });

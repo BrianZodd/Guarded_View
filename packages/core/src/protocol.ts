@@ -8,7 +8,7 @@ import type { LocationAssessment } from './assessment.ts';
  *   POST /api/identity/register   DeviceIdentity                 -> 201 | 409 id taken
  *   GET  /api/auth/challenge/:id                                 -> { nonce }
  *   POST /api/auth/verify         AuthVerifyRequest              -> { token, expiresAt }
- *   GET  /api/users                                              -> { ids: string[] }
+ *   GET  /api/users                                              -> { users: { id, wrappingKey }[] }
  *   POST /api/packages            ProtectedPackage               -> 201 { id }
  *   GET  /api/inbox                                              -> { packages: PackageView[] }
  *   GET  /api/packages/:id                                       -> PackageView
