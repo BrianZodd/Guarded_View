@@ -219,7 +219,10 @@ export function overlayLines(
   if (cameraError) return [cameraError];
   if (!decision) return ['Checking your surroundings…'];
   const awaiting = state === 'AWAITING_SOURCE_PERMIT';
-  if (decision.allow && !awaiting) return ['Opening…'];
+  if (decision.allow && state === 'VISIBLE') return ['Opening…'];
+  // Allowed yet concealed: fetching the key or decrypting failed, and doubt conceals (FR-21). The
+  // session tries again on its next check.
+  if (decision.allow && !awaiting) return ['This could not be opened safely, so it stays hidden. Trying again…'];
   // One line per unmet restriction, worded by core's describeUnmet against the set in force.
   const set = effectiveRestrictions(pkg.restrictions, permit);
   const lines = decision.verdicts

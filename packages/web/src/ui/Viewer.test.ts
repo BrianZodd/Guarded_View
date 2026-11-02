@@ -29,16 +29,17 @@ let root: Root;
 let closed: number;
 // A fresh key per render, so each open() mounts a new viewer, as the app does per package.
 let renders = 0;
+let realUrls: { create: typeof URL.createObjectURL; revoke: typeof URL.revokeObjectURL };
 
 beforeEach(() => {
   server = createFakeServer(['amaurys', 'brian', 'fergie']);
   closed = 0;
-  // jsdom has no object URLs; the real gate needs one to hand the renderer.
-  if (typeof URL.createObjectURL !== 'function') {
-    let n = 0;
-    URL.createObjectURL = () => `blob:test/${++n}`;
-    URL.revokeObjectURL = () => {};
-  }
+  // The real gate hands the renderer an object URL. Under Vitest, URL is Node's, which refuses the
+  // test DOM's Blob, so stand in for it (as localKeyGate.test.ts does) and restore it afterwards.
+  realUrls = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+  let n = 0;
+  URL.createObjectURL = () => `blob:test/${++n}`;
+  URL.revokeObjectURL = () => {};
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -47,6 +48,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  URL.createObjectURL = realUrls.create;
+  URL.revokeObjectURL = realUrls.revoke;
 });
 
 /** Seals `bytes` from `sender` to `to` with the real linker and binder, and sends it. */
@@ -206,6 +209,10 @@ describe('protected viewer (WBS 14.1)', () => {
     expect(overlayLines(view, null, 'CONCEALED', refused, true, null)).toEqual(['Someone else can see the screen.']);
     expect(overlayLines(view, null, 'CONCEALED', refused, false, null)).toEqual(['Someone else can see the screen.', 'A connection is needed to ask the sender.']);
     expect(overlayLines(view, null, 'CONCEALED', null, true, null)).toEqual(['Checking your surroundings…']);
+    // Allowed but concealed means opening failed (doubt conceals); it must not keep saying "Opening…".
+    const allowed: AccessDecision = { at: 0, allow: true, unmet: [], latencyMs: 1, verdicts: [{ type: 'NUM_VIEWERS', status: 'SATISFIED', reason: 'OK' }] };
+    expect(overlayLines(view, null, 'VISIBLE', allowed, true, null)).toEqual(['Opening…']);
+    expect(overlayLines(view, null, 'CONCEALED', allowed, true, null)).toEqual(['This could not be opened safely, so it stays hidden. Trying again…']);
     expect(overlayLines(view, null, 'REVOKED', refused, true, null)).toEqual(['The sender withdrew this.']);
     expect(overlayLines(view, null, 'AWAITING_SOURCE_PERMIT', refused, false, null)).toEqual(['Someone else can see the screen.', 'We asked the sender to unlock this.']);
     expect(refusalFor(new ApiError(404, 'x'))).toBe('This was not sent to you.');
