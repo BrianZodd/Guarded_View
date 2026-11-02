@@ -133,3 +133,17 @@ and production build. `npm run check-links` passes. Live camera verification rem
 - Validation: Node 24.19.0, npm ci, npm run check (all workspace type checks, tests, production
   build), npm run check-links. The inherited TLS certificate test skips without dev certificates.
   Browser/phone demonstration, platform keystore and guaranteed memory erasure remain unverified.
+
+## 2026-11-01 — Fergie: M8 full test set, M14 combined restrictions, SS2 camera fallback
+
+| Scope | Evidence | Recorded result |
+|---|---|---|
+| M8 full test set | `npm run check` on `fergie/14.2-identity-restrictions` at `afad0eb` after a clean `npm ci`: all typechecks, 153 core, 47 web, 1 server test (201), production build | pass, 2026-11-01 |
+| M14 eight types together | `packages/core/src/combined.test.ts`: every condition met allows with one SATISFIED verdict per restriction; each single failure (second face, unlisted or denied account, viewer total, location, phone in view, extended desktop, RECORD_SA refused) conceals and names exactly the unmet types | pass, automated |
+| M14 uncertainty in a set | Same suite: a denied camera makes the six camera restrictions UNKNOWN and conceals; location unavailable alone conceals; `unmet` follows RESTRICTION_TYPES order | pass, automated |
+| M14 VIEW_TOGETHER | Same suite: nine types defined; VIEW_TOGETHER in an otherwise satisfied set conceals with NOT_IMPLEMENTED | pass, automated; not implemented (needs face recognition, open item 3) |
+| SS2 camera fallback (open item 9) | `packages/web/src/ss2/cameraSelect.test.ts`: busy default camera falls back to the next input by deviceId; refused consent is never retried (FR-06); back/rear/environment cameras skipped (FR-04); nothing opens → original error, SS2 reports `absent` (FR-05) | pass, automated; live check on Brian's laptop pending |
+| Integration checks | `npm run check` on `fergie/m14-combined-tests-camera-fallback` (rebased on `main` at `d854e28`, after PR #10 and #12 merged): all typechecks, 167 core tests, 116 web tests, 36 server tests (1 skipped: TLS test without dev certificates), web production build | pass, 2026-11-01 |
+
+Not yet shown: the M11 live camera demonstration (content opening and concealing with a real
+webcam) and the camera fallback on a laptop with a virtual default camera.
