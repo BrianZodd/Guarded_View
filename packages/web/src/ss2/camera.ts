@@ -1,20 +1,17 @@
+import { acquireFrontStream } from './cameraSelect.ts';
+
 export interface CameraHandle {
   stream: MediaStream;
   video: HTMLVideoElement;
   stop(): void;
 }
 
-/** FR-04, FR-06: front camera only; this getUserMedia call is the platform consent prompt. */
+/**
+ * FR-04, FR-06: front camera only; the getUserMedia call is the platform consent prompt.
+ * acquireFrontStream falls back to another front camera when the default one is busy (open item 9).
+ */
 export async function openFrontCamera(video: HTMLVideoElement): Promise<CameraHandle> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    video: {
-      facingMode: 'user',
-      width: { ideal: 640 },
-      height: { ideal: 480 },
-      frameRate: { ideal: 15, max: 30 },
-    },
-    audio: false,
-  });
+  const stream = await acquireFrontStream(navigator.mediaDevices);
   video.srcObject = stream;
   video.muted = true;
   video.playsInline = true;
