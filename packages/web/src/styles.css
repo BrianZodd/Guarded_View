@@ -223,3 +223,95 @@ textarea {
 .summary h2 {
   font-size: 1rem;
 }
+
+/* Inbox and protected viewer (WBS 14.1) */
+.card h2 {
+  font-size: 1.05rem;
+  margin: 0 0 0.5rem;
+}
+.items {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.items li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.6rem;
+  border-top: 1px solid #374151;
+}
+.items li:first-child {
+  border-top: 0;
+}
+.items li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.items .note {
+  margin: 0.25rem 0 0;
+}
+.badge {
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #7f1d1d;
+  color: #fecaca;
+  font-size: 0.8rem;
+}
+.items button {
+  white-space: nowrap;
+}
+.confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+button.danger {
+  background: #dc2626;
+}
+.viewer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+.indicator .dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: #22c55e;
+  animation: gv-pulse 1.4s ease-in-out infinite;
+}
+@keyframes gv-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .indicator .dot {
+    animation: none;
+  }
+}
+.refusal {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  text-align: center;
+}
+.refusal li + li {
+  margin-top: 0.4rem;
+}
+.camera-label {
+  margin: 0.75rem 0 0.25rem;
+}
