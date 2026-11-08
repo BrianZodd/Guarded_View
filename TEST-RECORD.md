@@ -133,3 +133,55 @@ and production build. `npm run check-links` passes. Live camera verification rem
 - Validation: Node 24.19.0, npm ci, npm run check (all workspace type checks, tests, production
   build), npm run check-links. The inherited TLS certificate test skips without dev certificates.
   Browser/phone demonstration, platform keystore and guaranteed memory erasure remain unverified.
+
+## 2026-11-01 — Fergie: M8 full test set, M14 combined restrictions, SS2 camera fallback
+
+| Scope | Evidence | Recorded result |
+|---|---|---|
+| M8 full test set | `npm run check` on `fergie/14.2-identity-restrictions` at `afad0eb` after a clean `npm ci`: all typechecks, 153 core, 47 web, 1 server test (201), production build | pass, 2026-11-01 |
+| M14 eight types together | `packages/core/src/combined.test.ts`: every condition met allows with one SATISFIED verdict per restriction; each single failure (second face, unlisted or denied account, viewer total, location, phone in view, extended desktop, RECORD_SA refused) conceals and names exactly the unmet types | pass, automated |
+| M14 uncertainty in a set | Same suite: a denied camera makes the six camera restrictions UNKNOWN and conceals; location unavailable alone conceals; `unmet` follows RESTRICTION_TYPES order | pass, automated |
+| M14 VIEW_TOGETHER | Same suite: nine types defined; VIEW_TOGETHER in an otherwise satisfied set conceals with NOT_IMPLEMENTED | pass, automated; not implemented (needs face recognition, open item 3) |
+| SS2 camera fallback (open item 9) | `packages/web/src/ss2/cameraSelect.test.ts`: busy default camera falls back to the next input by deviceId; refused consent is never retried (FR-06); back/rear/environment cameras skipped (FR-04); nothing opens → original error, SS2 reports `absent` (FR-05) | pass, automated; live check on Brian's laptop pending |
+| Integration checks | `npm run check` on `fergie/m14-combined-tests-camera-fallback` (rebased on `main` at `d854e28`, after PR #10 and #12 merged): all typechecks, 167 core tests, 116 web tests, 36 server tests (1 skipped: TLS test without dev certificates), web production build | pass, 2026-11-01 |
+
+Not yet shown: the M11 live camera demonstration (content opening and concealing with a real
+webcam) and the camera fallback on a laptop with a virtual default camera.
+
+## 2026-11-08 — Fergie: M11 content opens and conceals, M14 all nine restriction types
+
+`packages/web/src/ss3/contentOpensAndConceals.test.ts` drives the real parts end to end: the package is
+encrypted with AES-256-GCM, `useViewerSession` runs the shared engine and SS1's real key gate
+(`ss1/keyGate.ts`), and the test reads back what the recipient can see. Only the sensor readings are
+scripted (`ScriptedAssessor`) and the server is a fake that returns the content key.
+
+| Scope | Evidence | Recorded result |
+|---|---|---|
+| M11 opens when permitted (FR-16, FR-20) | Every condition met: the gate decrypts and the shown content equals the original | pass, automated |
+| M11 conceals when conditions fail (FR-23, NFR-11) | Open, then a second person, no face, camera denied, camera stale, outside the location, location unavailable, a phone in view, an external display: each hides the content, revokes its URL, and the content reopens when the condition returns | pass, automated (8 cases) |
+| M11 never opens (FR-19, FR-21) | An account not on the allow list never gets a URL; a failing first reading requests no key and decrypts nothing | pass, automated |
+| M11 walk-through | open → second person → alone → leave location → return → external display gives shown, hidden, shown, hidden, shown, hidden; every URL revoked; key fetched once | pass, automated |
+| M14 nine types through the viewer | NUM_VIEWERS, MAX_VIEWERS, ALLOW_PEOPLE, DENY_PEOPLE, ALLOWED_LOCATION, NO_EXT_RECORDING, NO_EXT_DISPLAY, RECORD_SA: each shown while met and hidden as soon as it fails, with only that type unmet; denied account and refused RECORD_SA consent never shown | pass, automated |
+| M14 VIEW_TOGETHER | Never shown; verdict UNSATISFIED NOT_IMPLEMENTED (needs face recognition, open item 3) | pass, automated; not implemented |
+| Integration checks | `npm run check`: all typechecks, 167 core, 139 web, 36 server tests (1 skipped: TLS test without dev certificates), production build | pass, 2026-11-08 |
+
+### M14 status by restriction type
+
+| Type | Evaluation (`core/src/evaluate.ts`) | Automated tests | Status |
+|---|---|---|---|
+| NUM_VIEWERS | faces ≤ max; no face or camera problem → UNKNOWN | `evaluate.test.ts`, `combined.test.ts`, `contentOpensAndConceals.test.ts` | implemented |
+| MAX_VIEWERS | running viewer total ≤ max | same | implemented |
+| ALLOW_PEOPLE | account listed and exactly one confident face | same, `decision.test.ts` | implemented |
+| DENY_PEOPLE | account not listed and exactly one confident face | same, `decision.test.ts` | implemented |
+| VIEW_TOGETHER | always UNSATISFIED NOT_IMPLEMENTED | same | not implemented: needs face recognition; sponsor decision pending |
+| ALLOWED_LOCATION | inside the circle including GPS accuracy; unknown → UNKNOWN | same | implemented |
+| NO_EXT_RECORDING | no phone detected with confidence | same | implemented |
+| NO_EXT_DISPLAY | not extended and a single built-in screen; otherwise UNKNOWN | same | implemented (UNKNOWN on Android, open item 1) |
+| RECORD_SA | consent given and a frame captured | same | implemented in the engine; see note |
+
+Note for the team: `useViewerSession.ts` asks SS2 for `keepFrame: false`, so in a live session the
+real assessor never supplies a frame and a package with RECORD_SA stays hidden. The engine and the
+scripted test are correct; turning RECORD_SA on in the live viewer needs the viewer to request a
+frame when the set contains RECORD_SA and consent was given.
+
+Not yet shown: the live camera demonstration of these cases on a laptop or phone.
