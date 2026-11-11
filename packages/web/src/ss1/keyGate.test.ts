@@ -61,3 +61,16 @@ it('NFR-11: extractable keys are rejected and disarm prevents reuse', async () =
   armGate(key); disarmGate();
   await expect(release(pkg, ALLOW)).rejects.toThrow();
 });
+
+it('FR-21, NFR-11: DENY and malformed decisions drop the key and require explicit rearming', async () => {
+  const { key, pkg } = await fixture();
+  const decrypt = vi.spyOn(crypto.subtle, 'decrypt');
+  for (const decision of [{ ...ALLOW, allow: false }, { ...ALLOW, verdicts: null } as unknown as AccessDecision]) {
+    armGate(key);
+    await expect(release(pkg, decision)).rejects.toThrow('gate denied');
+    await expect(release(pkg, ALLOW)).rejects.toThrow('gate denied');
+  }
+  expect(decrypt).not.toHaveBeenCalled();
+  armGate(key);
+  expect(await release(pkg, ALLOW)).toMatch(/^blob:/);
+});

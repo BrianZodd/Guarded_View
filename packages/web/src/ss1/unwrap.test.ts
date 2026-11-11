@@ -21,6 +21,7 @@ it('FR-15, FR-16: wrapped key becomes non-extractable and decrypts only through 
     const pkg = { ...encrypted, id: 'p1', contentType: 'text/plain', restrictions };
     const decision = { at: Date.now(), allow: false, verdicts: [], unmet: [], latencyMs: 0 };
     await expect(release(pkg, decision)).rejects.toThrow();
+    armGate(key); // A refusal drops the gate's key reference; a new ALLOW needs explicit rearming.
     const url = await release(pkg, { ...decision, allow: true });
     expect(await (await fetch(url)).text()).toBe('secret');
   } finally { disarmGate(); }
