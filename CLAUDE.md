@@ -157,8 +157,9 @@ alongside biometrics as ways to identify individuals.
 ## Working rules
 
 - `main` is deployable. Work on branches named `<owner>/<wbs>-<slug>`, e.g. `fergie/1.2.2-face-detector`.
-  Open a pull request and merge it once CI is green. Brian's PRs do not wait for a teammate review
-  (his standing call, 2026-10-04); never block on or ask for one.
+  Open a pull request and merge it yourself once CI is green: every member, not only Brian, merges
+  their own PR with no review wait (Brian's standing call, 2026-10-04, extended to the whole team
+  2026-11-11). Never block on or ask for a review; never push straight to `main`.
 - Commit messages: `<area>: <what> (FR-xx, NFR-yy)`. Small commits, one task each. Each commit is
   a line of evidence for that week's progress report.
 - Tests are named after the requirement they prove where one applies.
