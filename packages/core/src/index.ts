@@ -81,6 +81,10 @@ export {
   encryptContent,
   fromBase64Url,
   generateContentKey,
+  generateDeviceKeys,
+  exportPublicJwk,
+  signChallenge,
+  verifyChallenge,
   toBase64Url,
 } from './crypto.ts';
-export type { EncryptedContent } from './crypto.ts';
+export type { EncryptedContent, DeviceKeys } from './crypto.ts';
