@@ -1,5 +1,6 @@
 import { canonicalize } from './canonical.ts';
 import type { RestrictionSet } from './restrictions.ts';
+import type { Jwk } from './envelope.ts';
 
 /**
  * SS1 / Task 9.1: content encryption and decryption helpers (FR-08, FR-09, FR-10, FR-16).
@@ -8,6 +9,46 @@ import type { RestrictionSet } from './restrictions.ts';
 const utf8 = new TextEncoder();
 const IV_BYTES = 12;
 const TAG_BITS = 128;
+
+export interface DeviceKeyPair { publicKey: CryptoKey; privateKey: CryptoKey }
+export interface DeviceKeys { signing: DeviceKeyPair; wrapping: DeviceKeyPair }
+
+/** FR-14, NFR-11: persist these device keys, never a content key. Private halves cannot be exported. */
+export async function generateDeviceKeys(): Promise<DeviceKeys> {
+  const [signing, wrapping] = await Promise.all([
+    crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']),
+    crypto.subtle.generateKey({ name: 'RSA-OAEP', modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, false, ['wrapKey', 'unwrapKey']),
+  ]);
+  return { signing, wrapping };
+}
+
+/** Export only the public half for registration; private JWKs never cross the wire. */
+export async function exportPublicJwk(pair: DeviceKeyPair): Promise<Jwk> {
+  if (pair.publicKey.type !== 'public') throw new TypeError('public key required');
+  return await crypto.subtle.exportKey('jwk', pair.publicKey) as Jwk;
+}
+
+/** FR-14: sign the server's UTF-8 nonce, matching the existing gateway protocol. */
+export async function signChallenge(nonce: string, privateKey: CryptoKey): Promise<string> {
+  if (privateKey.type !== 'private' || privateKey.extractable || privateKey.algorithm.name !== 'ECDSA'
+      || !('namedCurve' in privateKey.algorithm) || privateKey.algorithm.namedCurve !== 'P-256'
+      || !privateKey.usages.includes('sign')) throw new TypeError('non-extractable P-256 signing key required');
+  if (typeof nonce !== 'string' || !nonce.length || nonce.length > 1024) throw new TypeError('invalid challenge');
+  const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, utf8.encode(nonce));
+  return toBase64Url(new Uint8Array(signature));
+}
+
+/** FR-14: malformed public keys and signatures fail closed, as the gateway does. */
+export async function verifyChallenge(nonce: string, signature: string, signingJwk: Jwk): Promise<boolean> {
+  try {
+    if ('d' in signingJwk) return false;
+    const key = await crypto.subtle.importKey('jwk', signingJwk,
+      { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key,
+      fromBase64Url(signature), utf8.encode(nonce));
+  } catch { return false; }
+}
 
 /** The binary fields used by ProtectedPackage, encoded as unpadded base64url. */
 export interface EncryptedContent {
