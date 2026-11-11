@@ -29,8 +29,11 @@ export function armGate(value: CryptoKey): void {
 /** FR-16, FR-21: SS3 supplies its current decision; uncertainty never starts decryption. */
 export async function release(pkg: ReleasablePackage, decision: AccessDecision): Promise<string> {
   conceal();
-  if (!key || decision?.allow !== true || decision.unmet.length !== 0
-      || decision.verdicts.some(v => v.status !== 'SATISFIED')) throw new Error('gate denied');
+  if (!key || decision?.allow !== true || !Array.isArray(decision.unmet) || decision.unmet.length !== 0
+      || !Array.isArray(decision.verdicts) || decision.verdicts.some(v => v?.status !== 'SATISFIED')) {
+    disarmGate();
+    throw new Error('gate denied');
+  }
   const mine = epoch;
   const bytes = await decryptContent(key, pkg.iv, pkg.ciphertext, pkg.id, pkg.restrictions);
   if (mine !== epoch) { bytes.fill(0); throw new Error('release cancelled'); }
