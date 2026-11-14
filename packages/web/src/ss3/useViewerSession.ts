@@ -5,6 +5,7 @@ import {
   type AccessDecision, type Assessor, type KeyRefusal, type PackageView, type PermitResponse,
   type RestrictionType, type SourceEvent, type ViewerEvent, type ViewerState,
 } from '@guarded-view/core';
+import { recordDecision } from './audit.ts';
 import { armGate, conceal, disarmGate, release } from './keyGate.ts';
 
 /**
@@ -47,12 +48,29 @@ export function useViewerSession(
   const keyArmed = useRef(false);
   const tally = useRef(startTally(pkg.viewerTotal));
   const reportedTotal = useRef(pkg.viewerTotal);
+  const confirmedTotal = useRef(pkg.viewerTotal);
+  const shown = useRef(false);
+  const noted = useRef(0);
   const lastSent = useRef<readonly RestrictionType[] | null>(null);
+
+  // The audit report is made after the state change it describes and can never throw into the caller.
+  const note = (state: ViewerState, d: AccessDecision | null): void => {
+    noted.current += 1;
+    try {
+      recordDecision({
+        at: Date.now(), packageId: pkg.id, viewerId, state,
+        allow: d?.allow ?? false, unmet: d?.unmet ?? [], latencyMs: d?.latencyMs ?? 0,
+      }, (id, event) => api.sendEvent(id, event));
+    } catch { /* reporting never changes what is on screen */ }
+  };
 
   const transition = (event: ViewerEvent): ViewerState => {
     const prev = stateRef.current;
     const next = reduceViewer(prev, event);
-    if (prev === 'VISIBLE' && next !== 'VISIBLE') { conceal(); epoch.current += 1; setObjectUrl(null); } // contract 1
+    if (prev === 'VISIBLE' && next !== 'VISIBLE') {                                                        // contract 1
+      conceal(); epoch.current += 1; setObjectUrl(null);
+      if (shown.current) { shown.current = false; note(next, event.kind === 'DECISION' ? event.decision : null); }
+    }
     if (next === 'VISIBLE' && prev !== 'VISIBLE') lastSent.current = null;                                // contract 5
     if (event.kind === 'PERMIT_GRANTED') lastSent.current = null;                                          // contract 5
     if (next === 'CLOSED' || next === 'REVOKED') { disarmGate(); keyArmed.current = false; }
@@ -75,7 +93,8 @@ export function useViewerSession(
       needLocation: hasRestriction(set, 'ALLOWED_LOCATION') !== undefined,
       needDisplay: hasRestriction(set, 'NO_EXT_DISPLAY') !== undefined,
       needObjects: hasRestriction(set, 'NO_EXT_RECORDING') !== undefined,
-      keepFrame: false, // Task 7 notifications carry control information only.
+      // The frame stays inside the assessment on this device; nothing transmits it.
+      keepFrame: hasRestriction(set, 'RECORD_SA') !== undefined && recordSaConsent === true,
     };
     const live = () => !cancelled && stateRef.current !== 'REVOKED' && stateRef.current !== 'CLOSED';
 
@@ -86,6 +105,7 @@ export function useViewerSession(
         const startedAt = performance.now();
         const sa = await assessor.assess(req);
         if (!live()) return;
+        if (document.visibilityState === 'hidden') { failClosed(); return; } // a hidden page is not displayable
         const d = evaluate(set, sa, {
           viewerId, viewerTally: tally.current, online: navigator.onLine,
           faceScoreThreshold: DEFAULT_FACE_THRESHOLD, objectScoreThreshold: DEFAULT_OBJECT_THRESHOLD,
@@ -93,11 +113,17 @@ export function useViewerSession(
         }, startedAt, performance.now());
         tally.current = tallyViewers(tally.current, sa, DEFAULT_FACE_THRESHOLD);
         if (tally.current.total > reportedTotal.current) {
-          reportedTotal.current = tally.current.total;
-          void api.reportViewers(pkg.id, tally.current.total).catch(() => { reportedTotal.current = pkg.viewerTotal; });
+          const sent = tally.current.total;
+          reportedTotal.current = sent;
+          // A failure rolls back only if no newer report superseded it; the local tally is never lowered.
+          void api.reportViewers(pkg.id, sent).then(
+            () => { confirmedTotal.current = Math.max(confirmedTotal.current, sent); },
+            () => { if (reportedTotal.current === sent) reportedTotal.current = confirmedTotal.current; },
+          );
         }
         setDecision(d);
         const wasVisible = stateRef.current === 'VISIBLE';
+        const notedBefore = noted.current;
         const next = transition({ kind: 'DECISION', decision: d });
         onDecision(d, next);
 
@@ -115,7 +141,10 @@ export function useViewerSession(
           const url = await release(pkg, d);
           if (!live() || epoch.current !== mine || stateRef.current !== 'VISIBLE') { conceal(); return; } // contract 3
           setObjectUrl(url);
+          shown.current = true;
         }
+        // Steady-state record (and the retry of a report that failed); transitions already noted themselves.
+        if (noted.current === notedBefore) note(next === 'VISIBLE' && !shown.current ? 'CONCEALED' : next, d);
 
         if (isNewRefusal(next, d, lastSent.current) && navigator.onLine) {                                // contract 5
           const at = Date.now();
@@ -132,8 +161,12 @@ export function useViewerSession(
         if (live()) timer = setTimeout(() => void tick(), TICK_MS);
       }
     };
+    const onVisibility = (): void => { if (document.visibilityState === 'hidden') failClosed(); };
+    document.addEventListener('visibilitychange', onVisibility);
     void tick();
-    return () => { cancelled = true; clearTimeout(timer); failClosed(); };
+    return () => {
+      cancelled = true; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisibility); failClosed();
+    };
   }, [assessor, pkg, viewerId, recordSaConsent, permit]);
 
   useEffect(() => () => { disarmGate(); keyArmed.current = false; void assessor?.stop(); }, [assessor, pkg]);

@@ -42,7 +42,19 @@ test('FR-25, FR-14, NFR-23: control events route only to the sender; permits onl
     assert.equal((await post('p1/events','other',{ ...event, viewerId: 'other' })).status,403);
     assert.equal((await post('p1/events','missing',event)).status,401);
   }
-  for (const permit of [{ decision: 'DENY' }, { decision: 'REMOVE', remove: ['NUM_VIEWERS'] },
+  for (const event of [
+    { kind: 'DISPLAYED', at: Date.now(), viewerId: 'viewer' },
+    { kind: 'CONCEALED', at: Date.now(), viewerId: 'viewer', unmet: ['NUM_VIEWERS'] },
+  ]) {
+    const received = next(sender);
+    assert.equal((await post('p1/events','viewer',event)).status,202);
+    assert.deepEqual(await received, { channel: 'source', packageId: 'p1', event });
+    assert.equal((await post('p1/events','viewer',{ ...event, frameJpeg: 'secret' })).status,400);
+    assert.equal((await post('p1/events','viewer',{ ...event, viewerId: 'other' })).status,403);
+  }
+  assert.equal((await post('p1/events','viewer',{ kind: 'DISPLAYED', at: 1, viewerId: 'viewer', unmet: [] })).status,400);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit WHERE kind IN ('DISPLAYED','CONCEALED')").get()?.n, 2);
+  for (const permit of [{ decision: 'DENY' },{ decision: 'REMOVE', remove: ['NUM_VIEWERS'] },
     { decision: 'REPLACE', restrictions: { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 2 }] } }]) {
     const received = next(viewer);
     assert.equal((await post('p1/permit','sender',{ viewerId: 'viewer', ...permit })).status,202);

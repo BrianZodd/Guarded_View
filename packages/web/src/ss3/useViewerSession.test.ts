@@ -6,6 +6,7 @@ import type {
   AccessDecision, Assessor, KeyRefusal, PackageView, PermitResponse, SituationalAssessment,
   SourceEvent, ViewerState,
 } from '@guarded-view/core';
+import { auditRecords, resetAudit } from './audit.ts';
 import { installKeyGate, resetKeyGate, type KeyGate } from './keyGate.ts';
 import { TICK_MS, useViewerSession, type ViewerApi, type ViewerSession } from './useViewerSession.ts';
 
@@ -95,6 +96,8 @@ function fakeApi(overrides: Partial<Record<keyof ViewerApi, Mocked>> = {}): Fake
 
 const kindsSent = (api: FakeApi): string[] =>
   api.sendEvent.mock.calls.map((c: unknown[]) => (c[1] as SourceEvent).kind);
+const refusalKinds = (api: FakeApi): string[] =>
+  kindsSent(api).filter(k => k === 'REFUSED' || k === 'PERMIT_REQUEST');
 
 interface HarnessProps {
   pkg: PackageView;
@@ -225,6 +228,7 @@ beforeEach(() => {
   });
   log = [];
   lastFrame = '';
+  resetAudit();
   installKeyGate(recordingGate().gate);
 });
 
@@ -419,7 +423,7 @@ describe('SS3 viewer session', () => {
     ]);
     const h = await mount({ assessor });
     await tick(2);
-    expect(kindsSent(h.api)).toEqual(['REFUSED', 'PERMIT_REQUEST', 'REFUSED', 'PERMIT_REQUEST']);
+    expect(refusalKinds(h.api)).toEqual(['REFUSED', 'PERMIT_REQUEST', 'REFUSED', 'PERMIT_REQUEST']);
   });
 
   it('FR-25, NFR-23: the permit request contains control fields only', async () => {
@@ -507,5 +511,197 @@ describe('SS3 viewer session', () => {
     await tick();
     expect(h.session().objectUrl).toBeNull();
     expect(h.session().state).not.toBe('VISIBLE');
+  });
+
+  describe('hidden page (ROADMAP open item 8)', () => {
+    let visibility: 'visible' | 'hidden' = 'visible';
+    const setVisibility = (v: 'visible' | 'hidden', notify: boolean): void => {
+      visibility = v;
+      if (notify) document.dispatchEvent(new Event('visibilitychange'));
+    };
+    beforeEach(() => {
+      visibility = 'visible';
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+    });
+    afterEach(() => {
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+    });
+
+    it.each([true, false])('NFR-11: a page that hides while VISIBLE conceals and is not released again until visible (event=%s)', async notify => {
+      const h = await mount({ assessor: new ScriptedAssessor([assessmentWithFaces(1)]) });
+      expect(h.session().state).toBe('VISIBLE');
+      const concealsBefore = log.filter(l => l.startsWith('gate conceal')).length;
+      await act(async () => { setVisibility('hidden', notify); });
+      if (notify) {
+        expect(h.session().state).toBe('CONCEALED');
+        expect(h.session().objectUrl).toBeNull();
+      }
+      await tick(3);
+      expect(h.session().state).toBe('CONCEALED');
+      expect(h.session().objectUrl).toBeNull();
+      expect(log.filter(l => l.startsWith('gate release'))).toHaveLength(1);
+      expect(log.filter(l => l.startsWith('gate conceal')).length).toBeGreaterThan(concealsBefore);
+      expect(h.api.requestKey).toHaveBeenCalledTimes(1);
+      await act(async () => { setVisibility('visible', true); });
+      await tick();
+      expect(h.session().state).toBe('VISIBLE');
+      expect(h.session().objectUrl).toBe('blob:2');
+      noUrlOutsideVisible();
+    });
+
+    it('NFR-11: a page hidden from the start never fetches the key or releases', async () => {
+      visibility = 'hidden';
+      const h = await mount({ assessor: new ScriptedAssessor([assessmentWithFaces(1)]) });
+      await tick(2);
+      expect(h.api.requestKey).not.toHaveBeenCalled();
+      expect(log.some(l => l === 'gate arm' || l.startsWith('gate release'))).toBe(false);
+      expect(h.session().state).toBe('CONCEALED');
+      expect(kindsSent(h.api)).toEqual([]);
+    });
+  });
+
+  describe('RECORD_SA frame (invariant 4)', () => {
+    const SA_PKG: PackageView = { ...PKG, restrictions: { version: 1, restrictions: [{ type: 'RECORD_SA' }] } };
+    const withFrame = (): SituationalAssessment => ({ ...assessmentWithFaces(1), frameJpeg: new Uint8Array([1, 2, 3]) });
+    const spyKeep = (assessor: Assessor): boolean[] => {
+      const seen: boolean[] = [];
+      const real = assessor.assess.bind(assessor);
+      assessor.assess = (req) => { seen.push(req.keepFrame); return real(req); };
+      return seen;
+    };
+    const noFrameBytes = (h: Harnessed): void => {
+      const all = [...h.api.sendEvent.mock.calls, ...h.api.reportViewers.mock.calls, ...h.api.requestKey.mock.calls];
+      expect(JSON.stringify(all)).not.toContain('frameJpeg');
+      for (const call of all) for (const arg of call as unknown[]) expect(arg instanceof Uint8Array).toBe(false);
+    };
+
+    it('FR-05, FR-20: RECORD_SA with consent keeps the frame and the package can open; nothing transmits it', async () => {
+      const assessor = new ScriptedAssessor([withFrame()]);
+      const seen = spyKeep(assessor);
+      const h = await mount({ pkg: SA_PKG, assessor, recordSaConsent: true });
+      expect(seen[0]).toBe(true);
+      expect(h.session().state).toBe('VISIBLE');
+      await tick();
+      noFrameBytes(h);
+    });
+
+    it.each([false, undefined])('NFR-24: RECORD_SA without consent (%s) keeps no frame and stays concealed', async consent => {
+      const assessor = new ScriptedAssessor([withFrame()]);
+      const seen = spyKeep(assessor);
+      const h = await mount({ pkg: SA_PKG, assessor, recordSaConsent: consent });
+      expect(seen[0]).toBe(false);
+      expect(h.session().state).not.toBe('VISIBLE');
+    });
+
+    it('NFR-24: no RECORD_SA restriction means keepFrame is false even with consent', async () => {
+      const assessor = new ScriptedAssessor([assessmentWithFaces(1)]);
+      const seen = spyKeep(assessor);
+      await mount({ assessor, recordSaConsent: true });
+      expect(seen[0]).toBe(false);
+    });
+
+    it('FR-25: a REMOVEd RECORD_SA stops keeping the frame', async () => {
+      const assessor = new ScriptedAssessor([withFrame()]);
+      const seen = spyKeep(assessor);
+      await mount({ pkg: SA_PKG, assessor, recordSaConsent: true, permit: { decision: 'REMOVE', remove: ['RECORD_SA'] } });
+      expect(seen[0]).toBe(false);
+    });
+  });
+
+  describe('audit trail (FR-17, NFR-12)', () => {
+    const sentEvents = (api: FakeApi): SourceEvent[] => api.sendEvent.mock.calls.map((c: unknown[]) => c[1] as SourceEvent);
+
+    it('DISPLAYED goes out once after the content is shown, CONCEALED once with the unmet types after it is hidden', async () => {
+      const assessor = new ScriptedAssessor([assessmentWithFaces(1), assessmentWithFaces(1), assessmentWithFaces(2)]);
+      const h = await mount({ assessor });
+      expect(sentEvents(h.api).map(e => e.kind)).toEqual(['DISPLAYED']);
+      await tick(2);
+      const events = sentEvents(h.api);
+      expect(events.map(e => e.kind)).toEqual(['DISPLAYED', 'CONCEALED', 'REFUSED', 'PERMIT_REQUEST']);
+      expect(events[1]).toMatchObject({ kind: 'CONCEALED', viewerId: 'brian', unmet: ['NUM_VIEWERS'] });
+      expect(Object.keys(events[0] as object).sort()).toEqual(['at', 'kind', 'viewerId']);
+      expect(auditRecords().length).toBeGreaterThan(0);
+    });
+
+    it('DISPLAYED is not sent while the key is still being fetched', async () => {
+      let finish!: (key: string) => void;
+      const api = fakeApi({ requestKey: vi.fn(() => new Promise<string>(resolve => { finish = resolve; })) });
+      await mount({ api });
+      expect(kindsSent(api)).toEqual([]);
+      finish('wrapped');
+      await settle();
+      expect(kindsSent(api)).toEqual(['DISPLAYED']);
+    });
+
+    it('the content is concealed before the CONCEALED report is made', async () => {
+      const api = fakeApi();
+      api.sendEvent.mockImplementation((_id: string, e: SourceEvent) => {
+        log.push(`send ${e.kind}`);
+        return Promise.resolve();
+      });
+      const h = await mount({ api });
+      await act(async () => { h.session().send({ kind: 'CLOSE' }); });
+      expect(indexOf('gate conceal')).toBeGreaterThanOrEqual(0);
+      expect(indexOf('gate conceal')).toBeLessThan(indexOf('send CONCEALED'));
+    });
+
+    it('a failing report neither changes the viewer state nor throws into the tick, and is retried', async () => {
+      let fail = true;
+      const api = fakeApi({
+        sendEvent: vi.fn(() => (fail ? Promise.reject(new Error('offline')) : Promise.resolve())),
+      });
+      const h = await mount({ assessor: new ScriptedAssessor([assessmentWithFaces(1)]), api });
+      expect(h.session().state).toBe('VISIBLE');
+      fail = false;
+      await tick();
+      expect(h.session().state).toBe('VISIBLE');
+      expect(kindsSent(api)).toEqual(['DISPLAYED', 'DISPLAYED']);
+      await tick();
+      expect(kindsSent(api)).toEqual(['DISPLAYED', 'DISPLAYED']);
+    });
+
+    it('a synchronous throw from the report cannot stop the conceal', async () => {
+      const api = fakeApi({ sendEvent: vi.fn(() => { throw new Error('boom'); }) });
+      const assessor = new ScriptedAssessor([assessmentWithFaces(1), assessmentWithFaces(2)]);
+      const h = await mount({ assessor, api });
+      await tick();
+      expect(h.session().state).not.toBe('VISIBLE');
+      expect(h.session().objectUrl).toBeNull();
+    });
+  });
+
+  describe('viewer total report', () => {
+    it('patent (2): a failed report is retried on a later tick', async () => {
+      let fail = true;
+      const api = fakeApi({ reportViewers: vi.fn(() => (fail ? Promise.reject(new Error('offline')) : Promise.resolve())) });
+      await mount({ assessor: new ScriptedAssessor([assessmentWithFaces(1)]), api });
+      fail = false;
+      await tick(2);
+      expect(api.reportViewers.mock.calls).toEqual([[PKG.id, 1], [PKG.id, 1]]);
+    });
+
+    it('patent (2): a failed report never loosens the local limit', async () => {
+      const api = fakeApi({ reportViewers: vi.fn(() => Promise.reject(new Error('offline'))) });
+      const h = await mount({ assessor: new ScriptedAssessor([assessmentWithFaces(1), assessmentWithFaces(2)]), api });
+      await tick(2);
+      expect(h.decisions.at(-1)?.allow).toBe(false);
+    });
+
+    it('a late failure of an older report does not resend a total a newer report confirmed', async () => {
+      const rejects: Array<() => void> = [];
+      let n = 0;
+      const api = fakeApi({
+        reportViewers: vi.fn(() => (++n === 1
+          ? new Promise<void>((_, reject) => { rejects.push(() => reject(new Error('late'))); })
+          : Promise.resolve())),
+      });
+      const assessor = new ScriptedAssessor([assessmentWithFaces(1), assessmentWithFaces(2)]);
+      await mount({ assessor, api });
+      await tick();
+      expect(api.reportViewers.mock.calls.map((c: unknown[]) => c[1])).toEqual([1, 2]);
+      await act(async () => { rejects[0]?.(); await vi.advanceTimersByTimeAsync(0); });
+      await tick();
+      expect(api.reportViewers.mock.calls.map((c: unknown[]) => c[1])).toEqual([1, 2]);
+    });
   });
 });
