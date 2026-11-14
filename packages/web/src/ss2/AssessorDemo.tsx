@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import {
   createKeyReleaseGate,
   type AccessDecision,
+  type DisplayAssessment,
+  type ObjectAssessment,
   type EvaluationContext,
   type RestrictionSet,
   type SituationalAssessment,
 } from '@guarded-view/core';
 import { createBrowserAssessor, type BrowserAssessor } from './browserAssessor.ts';
+import { requestScreenDetails } from './display.ts';
 
 /**
  * The M3 demo for SS2 and the Stage R instrument (BLUEPRINT Stage 4). Ticks every 2 s, asks the
@@ -15,7 +18,7 @@ import { createBrowserAssessor, type BrowserAssessor } from './browserAssessor.t
  */
 
 const TICK_MS = 2000;
-const REQUEST = { needLocation: true, needDisplay: true, needObjects: false, keepFrame: false } as const;
+const REQUEST = { needLocation: true, needDisplay: true, needObjects: true, keepFrame: false } as const;
 const TEST_RESTRICTIONS: RestrictionSet = {
   version: 1,
   restrictions: [
@@ -43,6 +46,18 @@ function median(sorted: number[]): number | null {
   return ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
 }
 
+function screensText(d: DisplayAssessment | undefined): string {
+  if (!d) return '-';
+  if (!d.screens) return `unavailable: ${d.status === 'ok' ? 'not granted or API absent' : d.status}`;
+  return `${d.screens.length} (${d.screens.map((x) => (x.isInternal ? 'internal' : 'external')).join(', ')})`;
+}
+
+function objectsText(o: ObjectAssessment | undefined): string {
+  if (!o) return '-';
+  if (o.status !== 'ok') return 'no check: detector unavailable';
+  return o.detections.length > 0 ? o.detections.map((d) => `${d.label} ${d.score.toFixed(2)}`).join(', ') : 'none seen';
+}
+
 export function AssessorDemo() {
   const [identityType, setIdentityType] = useState<'ALLOW_PEOPLE' | 'DENY_PEOPLE'>('ALLOW_PEOPLE');
   const [viewerId, setViewerId] = useState('fergie');
@@ -57,6 +72,7 @@ export function AssessorDemo() {
   const [locationTestEnabled, setLocationTestEnabled] = useState(false);
   const [ticks, setTicks] = useState(0);
   const [latencies, setLatencies] = useState<number[]>([]);
+  const [screensAsk, setScreensAsk] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const assessorRef = useRef<BrowserAssessor | null>(null);
@@ -136,6 +152,10 @@ export function AssessorDemo() {
     }
   }
 
+  async function askScreens() {
+    setScreensAsk((await requestScreenDetails()) ? 'granted' : 'unavailable or refused');
+  }
+
   async function stop() {
     gateRef.current.conceal();
     setKeyReleased(false);
@@ -206,6 +226,9 @@ export function AssessorDemo() {
           >
             {locationTestEnabled ? 'Disable location test' : 'Enable location test (100 m from first fix)'}
           </button>
+          <button onClick={askScreens} style={{ marginLeft: '0.5rem' }}>
+            Allow screen details{screensAsk ? ` (${screensAsk})` : ''}
+          </button>
         </div>
         {error && <p className="bad">{error}</p>}
         <video ref={videoRef} playsInline muted hidden={phase === 'idle'} />
@@ -248,6 +271,14 @@ export function AssessorDemo() {
                 {latest?.display?.status ?? '-'}
                 {latest?.display?.status === 'ok' && ` (isExtended: ${String(latest.display.isExtended)})`}
               </td>
+            </tr>
+            <tr>
+              <td>display.screens</td>
+              <td>{screensText(latest?.display)}</td>
+            </tr>
+            <tr>
+              <td>objects</td>
+              <td className={latest?.objects?.status === 'unavailable' ? 'bad' : ''}>{objectsText(latest?.objects)}</td>
             </tr>
           </tbody>
         </table>
