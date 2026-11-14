@@ -1,0 +1,285 @@
+import { restrictionDigest, toBase64Url, type PackageView, type ProtectedPackage, type PushMessage, type RestrictionSet, type SourceEvent } from '@guarded-view/core';
+import { ApiError } from './api.http.ts';
+import type { ApiClient } from './api.ts';
+
+/**
+ * One behaviour suite for every ApiClient: api.contract.test.ts runs it against the in-memory fake,
+ * and packages/server/src/contract.test.ts against the real client talking to a real gateway, so the
+ * two cannot drift apart (a screen proved on the fake meets the same statuses, words and pushes on
+ * the server). It uses no test framework: a case throws when the behaviour is wrong.
+ */
+
+/** What a runner supplies: a signed-in client for each of `CONTRACT_ACCOUNTS`, on one shared server. */
+export interface ContractHarness {
+  client(id: string): Promise<ApiClient>;
+}
+
+/** The accounts every harness must know; "zed" is deliberately not one of them. */
+export const CONTRACT_ACCOUNTS = ['amaurys', 'brian', 'fergie', 'christopher'] as const;
+
+export interface ContractCase {
+  name: string;
+  run(h: ContractHarness): Promise<void>;
+}
+
+const ALONE: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }] };
+const PAIR: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 2 }] };
+
+const random = (bytes: number) => toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
+
+/** Fails the case unless `actual` and `expected` serialize the same. */
+function same(actual: unknown, expected: unknown, what: string): void {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a !== e) throw new Error(`${what}: expected ${e}, got ${a}`);
+}
+
+/** Fails the case unless `promise` rejects with an ApiError of this status and message. */
+async function refused(promise: Promise<unknown>, status: number, message: string): Promise<void> {
+  try {
+    await promise;
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    same([err.status, err.message], [status, message], 'refusal');
+    return;
+  }
+  throw new Error(`expected a ${status} refusal, but the call succeeded`);
+}
+
+/** A sealed package as a sender's device uploads it; random bytes stand in for ciphertext and wrapped keys. */
+async function seal(sender: string, recipients: string[], restrictions: RestrictionSet = ALONE): Promise<ProtectedPackage> {
+  return {
+    id: crypto.randomUUID(), senderId: sender, createdAt: Date.now(), contentType: 'text/plain', title: 'Plans',
+    restrictions, restrictionDigest: await restrictionDigest(restrictions), iv: random(12), ciphertext: random(64),
+    recipients: Object.fromEntries(recipients.map((r) => [r, random(256)])),
+  };
+}
+
+/** An open push channel that collects what arrives, ready only once the server has greeted it. */
+interface Listener {
+  next(): Promise<PushMessage>;
+  /** Fails the case if anything arrives within a short while. */
+  quiet(): Promise<void>;
+  stop(): void;
+}
+
+async function listen(api: ApiClient): Promise<Listener> {
+  const queue: PushMessage[] = [];
+  const waiting: Array<(m: PushMessage) => void> = [];
+  let ready!: () => void;
+  const greeted = new Promise<void>((resolve) => { ready = resolve; });
+  const stop = api.connect(
+    (m) => {
+      const resolve = waiting.shift();
+      if (resolve) resolve(m);
+      else queue.push(m);
+    },
+    (up) => { if (up) ready(); },
+  );
+  await greeted;
+  return {
+    next: () => {
+      const ready = queue.shift();
+      if (ready) return Promise.resolve(ready);
+      return new Promise<PushMessage>((resolve, reject) => {
+        waiting.push(resolve);
+        setTimeout(() => reject(new Error('no push message arrived')), 3000);
+      });
+    },
+    async quiet() {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      if (queue.length > 0) throw new Error(`unexpected push: ${JSON.stringify(queue[0])}`);
+    },
+    stop,
+  };
+}
+
+const ids = (views: PackageView[]) => views.map((v) => v.id);
+
+export const contractCases: ContractCase[] = [
+  {
+    name: 'FR-12, FR-15, NFR-19: send, inbox and getPackage give the same readers the same answers and the same words',
+    async run(h) {
+      const [amaurys, brian, fergie] = await Promise.all([h.client('amaurys'), h.client('brian'), h.client('fergie')]);
+      const pkg = await seal('amaurys', ['brian']);
+      await amaurys.send(pkg);
+
+      // The recipient's inbox and the sender's both hold it, the bystander's does not; never a wrapped key.
+      const inbox = await brian.inbox();
+      same(ids(inbox), [pkg.id], 'recipient inbox');
+      same(ids(await amaurys.inbox()), [pkg.id], 'sender inbox');
+      same(ids(await fergie.inbox()), [], 'bystander inbox');
+      same('recipients' in inbox[0]!, false, 'wrapped keys in a view');
+      same([inbox[0]!.ciphertext, inbox[0]!.revoked, inbox[0]!.viewerTotal], [pkg.ciphertext, false, 0], 'view fields');
+      same((await brian.getPackage(pkg.id)).title, 'Plans', 'getPackage');
+      same((await amaurys.getPackage(pkg.id)).id, pkg.id, 'sender getPackage');
+
+      await refused(fergie.getPackage(pkg.id), 403, 'This was not sent to you.');
+      await refused(brian.getPackage(crypto.randomUUID()), 404, 'This item does not exist.');
+      // The three refusals of a send, none of which stores anything.
+      await refused(amaurys.send(pkg), 409, 'This was already sent.');
+      await refused(amaurys.send(await seal('amaurys', ['brian', 'zed'])), 400, 'The server does not know zed. Nothing was sent.');
+      await refused(brian.send(await seal('amaurys', ['fergie'])), 403, 'The server refused this request. Nothing was sent.');
+      same(ids(await amaurys.inbox()), [pkg.id], 'sender inbox after refusals');
+    },
+  },
+  {
+    name: 'FR-14, FR-15: the key broker releases the wrapped key to a named recipient only, and says why otherwise',
+    async run(h) {
+      const [amaurys, brian, fergie] = await Promise.all([h.client('amaurys'), h.client('brian'), h.client('fergie')]);
+      const pkg = await seal('amaurys', ['brian']);
+      await amaurys.send(pkg);
+
+      same(await brian.requestKey(pkg.id), pkg.recipients['brian'], 'recipient key');
+      same(await fergie.requestKey(pkg.id), { refused: true, reason: 'NOT_RECIPIENT' }, 'bystander');
+      same(await amaurys.requestKey(pkg.id), { refused: true, reason: 'NOT_RECIPIENT' }, 'sender');
+      same(await brian.requestKey(crypto.randomUUID()), { refused: true, reason: 'UNKNOWN_PACKAGE' }, 'unknown package');
+      await amaurys.revoke(pkg.id);
+      same(await brian.requestKey(pkg.id), { refused: true, reason: 'REVOKED' }, 'after revoke');
+    },
+  },
+  {
+    name: 'FR-25: a viewer event reaches the sender only, and only from a named recipient reporting as themselves',
+    async run(h) {
+      const [amaurys, brian, fergie] = await Promise.all([h.client('amaurys'), h.client('brian'), h.client('fergie')]);
+      const pkg = await seal('amaurys', ['brian']);
+      await amaurys.send(pkg);
+      const senderHears = await listen(amaurys);
+      const recipientHears = await listen(brian);
+
+      const event: SourceEvent = { kind: 'REFUSED', at: 7, viewerId: 'brian', unmet: ['NUM_VIEWERS'] };
+      await brian.sendEvent(pkg.id, event);
+      same(await senderHears.next(), { channel: 'source', packageId: pkg.id, event }, 'sender push');
+      const displayed: SourceEvent = { kind: 'DISPLAYED', at: 8, viewerId: 'brian' };
+      await brian.sendEvent(pkg.id, displayed);
+      same(await senderHears.next(), { channel: 'source', packageId: pkg.id, event: displayed }, 'DISPLAYED push');
+      await recipientHears.quiet();
+
+      await refused(fergie.sendEvent(pkg.id, { ...event, viewerId: 'fergie' }), 403, 'This was not sent to you.');
+      await refused(brian.sendEvent(pkg.id, { ...event, viewerId: 'fergie' }), 403, 'This was not sent to you.');
+      await refused(brian.sendEvent(crypto.randomUUID(), event), 404, 'This item does not exist.');
+      await amaurys.revoke(pkg.id);
+      await refused(brian.sendEvent(pkg.id, event), 409, 'The sender withdrew this.');
+      senderHears.stop();
+      recipientHears.stop();
+    },
+  },
+  {
+    name: 'FR-25, claim 1 step 4: the sender’s answer reaches the named recipient only, and is kept for the next read',
+    async run(h) {
+      const [amaurys, brian, fergie] = await Promise.all([h.client('amaurys'), h.client('brian'), h.client('fergie')]);
+      const pkg = await seal('amaurys', ['brian', 'fergie']);
+      await amaurys.send(pkg);
+      const brianHears = await listen(brian);
+      const fergieHears = await listen(fergie);
+
+      await amaurys.respondPermit(pkg.id, 'brian', { decision: 'REMOVE', remove: ['NUM_VIEWERS'] });
+      same(await brianHears.next(), { channel: 'recipient', packageId: pkg.id, permit: { decision: 'REMOVE', remove: ['NUM_VIEWERS'] } }, 'brian push');
+      await fergieHears.quiet();
+
+      // A later answer replaces the earlier one; each recipient reads only their own.
+      await amaurys.respondPermit(pkg.id, 'brian', { decision: 'REPLACE', restrictions: PAIR });
+      same((await brianHears.next()).channel, 'recipient', 'replacement push');
+      same((await brian.getPackage(pkg.id)).permit, { decision: 'REPLACE', restrictions: PAIR }, 'brian stored permit');
+      same((await fergie.getPackage(pkg.id)).permit, undefined, 'fergie stored permit');
+      same((await amaurys.getPackage(pkg.id)).permit, undefined, 'sender stored permit');
+      same((await brian.inbox())[0]?.permit, { decision: 'REPLACE', restrictions: PAIR }, 'inbox permit');
+
+      await refused(brian.respondPermit(pkg.id, 'brian', { decision: 'DENY' }), 403, 'Only the sender can answer this, and only for someone it was sent to.');
+      await refused(amaurys.respondPermit(pkg.id, 'christopher', { decision: 'DENY' }), 403, 'Only the sender can answer this, and only for someone it was sent to.');
+      await refused(amaurys.respondPermit(crypto.randomUUID(), 'brian', { decision: 'DENY' }), 404, 'This item does not exist.');
+      await amaurys.revoke(pkg.id);
+      await refused(amaurys.respondPermit(pkg.id, 'brian', { decision: 'DENY' }), 409, 'The sender withdrew this.');
+      brianHears.stop();
+      fergieHears.stop();
+    },
+  },
+  {
+    name: 'FR-19: a recipient’s viewer total only rises, is kept per recipient, and is refused to anyone else',
+    async run(h) {
+      const [amaurys, brian, fergie, christopher] = await Promise.all(['amaurys', 'brian', 'fergie', 'christopher'].map((id) => h.client(id)));
+      const pkg = await seal('amaurys', ['brian', 'fergie']);
+      await amaurys!.send(pkg);
+
+      await brian!.reportViewers(pkg.id, 2);
+      await brian!.reportViewers(pkg.id, 1);
+      same((await brian!.getPackage(pkg.id)).viewerTotal, 2, 'brian total');
+      same((await fergie!.getPackage(pkg.id)).viewerTotal, 0, 'fergie total');
+      same((await amaurys!.getPackage(pkg.id)).viewerTotal, 0, 'sender total');
+
+      await refused(amaurys!.reportViewers(pkg.id, 1), 403, 'This was not sent to you.');
+      await refused(christopher!.reportViewers(pkg.id, 1), 403, 'This was not sent to you.');
+      await refused(brian!.reportViewers(crypto.randomUUID(), 1), 404, 'This item does not exist.');
+      await refused(brian!.reportViewers(pkg.id, -1), 400, 'The server refused this request.');
+      await amaurys!.revoke(pkg.id);
+      await refused(brian!.reportViewers(pkg.id, 3), 409, 'The sender withdrew this.');
+      same((await brian!.getPackage(pkg.id)).viewerTotal, 2, 'total after refusals');
+    },
+  },
+  {
+    name: 'FR-24: revoking reaches every recipient, marks the package, and only the sender may do it',
+    async run(h) {
+      const [amaurys, brian, fergie] = await Promise.all([h.client('amaurys'), h.client('brian'), h.client('fergie')]);
+      const pkg = await seal('amaurys', ['brian', 'fergie']);
+      await amaurys.send(pkg);
+      const brianHears = await listen(brian);
+      const fergieHears = await listen(fergie);
+
+      await refused(brian.revoke(pkg.id), 403, 'Only the sender can withdraw this.');
+      await refused(amaurys.revoke(crypto.randomUUID()), 404, 'This item does not exist.');
+      await amaurys.revoke(pkg.id);
+      same(await brianHears.next(), { channel: 'recipient', packageId: pkg.id, revoked: true }, 'brian push');
+      same(await fergieHears.next(), { channel: 'recipient', packageId: pkg.id, revoked: true }, 'fergie push');
+      same((await brian.getPackage(pkg.id)).revoked, true, 'revoked flag');
+      // A second revoke changes nothing and tells nobody again.
+      await amaurys.revoke(pkg.id);
+      await brianHears.quiet();
+      brianHears.stop();
+      fergieHears.stop();
+    },
+  },
+  {
+    name: 'FR-17, NFR-12: the audit read gives the sender every row on their packages and everyone else only their own actions',
+    async run(h) {
+      const [amaurys, brian, fergie, christopher] = await Promise.all(['amaurys', 'brian', 'fergie', 'christopher'].map((id) => h.client(id)));
+      const mine = await seal('amaurys', ['brian', 'fergie']);
+      const other = await seal('christopher', ['amaurys']);
+      await amaurys!.send(mine);
+      await christopher!.send(other);
+
+      await brian!.requestKey(mine.id);
+      await fergie!.requestKey(mine.id);
+      await brian!.sendEvent(mine.id, { kind: 'REFUSED', at: 5, viewerId: 'brian', unmet: ['NUM_VIEWERS'] });
+      await brian!.reportViewers(mine.id, 2);
+      await amaurys!.respondPermit(mine.id, 'brian', { decision: 'DENY' });
+      await christopher!.requestKey(mine.id);
+      await amaurys!.revoke(mine.id);
+
+      const rows = async (api: ApiClient) => (await api.audit()).map((r) => `${r.packageId === mine.id ? 'mine' : 'other'}:${r.actorId}:${r.kind}`);
+      same(await rows(amaurys!), [
+        'mine:brian:KEY_RELEASED', 'mine:fergie:KEY_RELEASED', 'mine:brian:REFUSED', 'mine:brian:VIEWERS',
+        'mine:amaurys:PERMIT_RESPONSE', 'mine:christopher:KEY_REFUSED', 'mine:amaurys:REVOKED',
+      ], 'sender rows');
+      same(await rows(brian!), ['mine:brian:KEY_RELEASED', 'mine:brian:REFUSED', 'mine:brian:VIEWERS'], 'recipient rows');
+      same(await rows(christopher!), ['mine:christopher:KEY_REFUSED'], 'outsider rows');
+      const detail = (await amaurys!.audit()).find((r) => r.kind === 'PERMIT_RESPONSE')?.detail;
+      same(detail, { viewerId: 'brian', decision: 'DENY' }, 'permit detail');
+      // Time and order are kept, and no row carries a wrapped key.
+      const all = await amaurys!.audit();
+      same(all.map((r) => r.seq), [...all.map((r) => r.seq)].sort((a, b) => a - b), 'order');
+      same(JSON.stringify(all).includes(mine.recipients['brian']!), false, 'wrapped key in audit');
+    },
+  },
+  {
+    name: 'NFR-22: the push channel reports when it is up, and after disconnecting nothing more is delivered',
+    async run(h) {
+      const [amaurys, brian] = await Promise.all([h.client('amaurys'), h.client('brian')]);
+      const pkg = await seal('amaurys', ['brian']);
+      await amaurys.send(pkg);
+      const hears = await listen(brian);
+      hears.stop();
+      await amaurys.revoke(pkg.id);
+      await hears.quiet();
+    },
+  },
+];

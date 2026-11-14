@@ -247,3 +247,34 @@ export const revoke: Handler = ({ res, db, push, params, accountId }) => {
   res.writeHead(204, { 'cache-control': 'no-store' });
   res.end();
 };
+
+/**
+ * Patent (2): stores the recipient's running viewer total as max(old, new), so a replayed or stale
+ * report never lowers it, and returns the stored value. A rise is audited (FR-17); the server never
+ * compares the total with the restriction (invariant 6).
+ */
+export function recordViewerTotal(db: DatabaseSync, packageId: string, recipientId: string, total: number, now = Date.now()): number {
+  const before = db.prepare('SELECT viewer_total FROM package_recipients WHERE package_id = ? AND recipient_id = ?')
+    .get(packageId, recipientId) as { viewer_total: number };
+  const stored = Math.max(before.viewer_total, total);
+  if (stored === before.viewer_total) return stored;
+  db.prepare('UPDATE package_recipients SET viewer_total = MAX(viewer_total, ?) WHERE package_id = ? AND recipient_id = ?')
+    .run(total, packageId, recipientId);
+  db.prepare('INSERT INTO audit (at, package_id, actor_id, kind, detail_json) VALUES (?, ?, ?, ?, ?)')
+    .run(now, packageId, recipientId, 'VIEWERS', JSON.stringify({ total: stored }));
+  return stored;
+}
+
+/** POST /api/packages/:id/viewers (token, named recipient only): 200 { total }, 409 once withdrawn. */
+export const reportViewers: Handler = async ({ req, res, db, params, accountId }) => {
+  const body = await readJson(req, 1024);
+  if (!isRecord(body) || Object.keys(body).length !== 1 || !Number.isSafeInteger(body['total']) || (body['total'] as number) < 0) {
+    throw bad('total must be a non-negative whole number');
+  }
+  const id = params['id'] ?? '';
+  const pkg = db.prepare('SELECT revoked_at FROM packages WHERE id = ?').get(id) as { revoked_at: number | null } | undefined;
+  if (!pkg) throw new HttpError(404, 'no such package');
+  if (!db.prepare('SELECT 1 FROM package_recipients WHERE package_id = ? AND recipient_id = ?').get(id, accountId)) throw new HttpError(403, 'not a recipient');
+  if (pkg.revoked_at !== null) throw new HttpError(409, 'package revoked');
+  json(res, 200, { total: recordViewerTotal(db, id, accountId ?? '', body['total'] as number) });
+};

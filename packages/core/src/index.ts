@@ -52,6 +52,8 @@ export type {
 export type { DeviceIdentity, Jwk, PackageView, ProtectedPackage } from './envelope.ts';
 export type {
   AccountEntry,
+  AuditEntry,
+  AuditKind,
   AuthVerifyRequest,
   KeyRefusal,
   KeyRefusalReason,

@@ -1,18 +1,26 @@
-import type { AccountEntry, DeviceIdentity, Jwk, ProtectedPackage } from '@guarded-view/core';
+import {
+  RESTRICTION_TYPES, parseRestrictionSet,
+  type AccountEntry, type AuditEntry, type DeviceIdentity, type Jwk, type KeyRefusal, type PackageView, type PermitResponse,
+  type ProtectedPackage, type PushMessage, type RestrictionType, type SourceEvent,
+} from '@guarded-view/core';
 import type { ApiClient } from './api.ts';
 
 /**
- * WBS 10.5, the Uploader: the sender's half of the real client, over fetch. It registers a device,
- * logs in by signing the server's challenge (FR-14), reads the account list for the Identity Linker,
- * and sends a sealed package (FR-08). Plain HTTP is refused unless it never leaves the machine, so a
- * package only ever travels over TLS. The recipient's methods join this file with WBS 11.1.
+ * The real client: every ApiClient method over fetch and one authenticated WebSocket, against the
+ * server in packages/server. It registers a device, logs in by signing the server's challenge
+ * (FR-14), sends sealed packages (FR-08) and carries the recipient's and the sender's calls. Plain
+ * HTTP is refused unless it never leaves the machine, so a package only ever travels over TLS.
+ * Everything the server answers is shape-checked here, and an answer that does not fit is a failure,
+ * never a guess (NFR-21, NFR-22).
  */
 
-/** The four ApiClient methods a sender needs. */
+/** The ApiClient methods a sender needs first; kept so the device-identity code can ask for just these. */
 export type SenderApi = Pick<ApiClient, 'register' | 'login' | 'users' | 'send'>;
 
 /** What each call was doing, so an error can say what did or did not happen. */
-type Action = 'register' | 'login' | 'users' | 'send';
+export type Action =
+  | 'register' | 'login' | 'users' | 'send' | 'inbox' | 'getPackage' | 'requestKey'
+  | 'revoke' | 'sendEvent' | 'reportViewers' | 'respondPermit' | 'audit';
 
 /** A failed call, with a message written for the person using the app. `status` 0 means no answer. */
 export class ApiError extends Error {
@@ -41,8 +49,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The plain-language message for an error answer from the server. */
-function explain(action: Action, status: number, body: unknown): string {
+/** The plain-language message for an error answer from the server; the in-memory fake uses the same words. */
+export function failureMessage(action: Action, status: number, body: unknown): string {
   const nothingSent = action === 'send' ? ' Nothing was sent.' : '';
   if (status === 401) {
     return action === 'login'
@@ -51,12 +59,20 @@ function explain(action: Action, status: number, body: unknown): string {
   }
   if (status === 409) {
     // Same wording as the Login screen in BLUEPRINT.md Stage 6 (one device per account).
-    return action === 'register' ? 'That name is taken; on a new device pick a new name.' : 'This was already sent.';
+    if (action === 'register') return 'That name is taken; on a new device pick a new name.';
+    if (action === 'sendEvent' || action === 'reportViewers' || action === 'respondPermit') return 'The sender withdrew this.';
+    return 'This was already sent.';
   }
   if (status === 413) return `This is too big to send. Try a smaller photo or a shorter message.${nothingSent}`;
+  if (status === 404) return 'This item does not exist.';
   if (status === 400 && action === 'send' && isRecord(body) && Array.isArray(body['unknown'])) {
     // storePackage refuses names that are not accounts, and says which.
     return `The server does not know ${body['unknown'].join(', ')}.${nothingSent}`;
+  }
+  if (status === 403) {
+    if (action === 'getPackage' || action === 'requestKey' || action === 'sendEvent' || action === 'reportViewers') return 'This was not sent to you.';
+    if (action === 'revoke') return 'Only the sender can withdraw this.';
+    if (action === 'respondPermit') return 'Only the sender can answer this, and only for someone it was sent to.';
   }
   if (status === 400 || status === 403) return `The server refused this request.${nothingSent}`;
   return `The server had a problem (error ${status}).${nothingSent} Try again in a moment.`;
@@ -67,26 +83,128 @@ function unexpected(action: Action): ApiError {
   return new ApiError(502, `The server sent an answer this app does not understand.${action === 'send' ? ' The package may not have been stored.' : ''}`);
 }
 
+const isRestrictionTypeList = (value: unknown): value is RestrictionType[] =>
+  Array.isArray(value) && value.every((t) => (RESTRICTION_TYPES as readonly unknown[]).includes(t));
+
+/** A permit answer in the shape protocol.ts defines, or null. REPLACE sets go through the shared validator. */
+function parsePermit(value: unknown): PermitResponse | null {
+  if (!isRecord(value)) return null;
+  if (value['decision'] === 'DENY') return { decision: 'DENY' };
+  if (value['decision'] === 'REMOVE' && isRestrictionTypeList(value['remove'])) return { decision: 'REMOVE', remove: value['remove'] };
+  if (value['decision'] === 'REPLACE') {
+    try {
+      return { decision: 'REPLACE', restrictions: parseRestrictionSet(value['restrictions']) };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** A viewer event in the shape protocol.ts defines, or null. */
+function parseSourceEvent(value: unknown): SourceEvent | null {
+  if (!isRecord(value) || typeof value['at'] !== 'number' || typeof value['viewerId'] !== 'string') return null;
+  const { at, viewerId } = value;
+  if (value['kind'] === 'DISPLAYED') return { kind: 'DISPLAYED', at, viewerId };
+  const kind = value['kind'];
+  if ((kind === 'REFUSED' || kind === 'PERMIT_REQUEST' || kind === 'CONCEALED') && isRestrictionTypeList(value['unmet'])) {
+    return { kind, at, viewerId, unmet: value['unmet'] };
+  }
+  return null;
+}
+
+/** One WebSocket frame as a PushMessage, or null for anything else (the greeting, junk, an unknown shape). */
+function parsePush(value: unknown): PushMessage | null {
+  if (!isRecord(value) || typeof value['packageId'] !== 'string') return null;
+  const packageId = value['packageId'];
+  if (value['channel'] === 'source') {
+    const event = parseSourceEvent(value['event']);
+    return event ? { channel: 'source', packageId, event } : null;
+  }
+  if (value['channel'] === 'recipient') {
+    if (value['revoked'] === true) return { channel: 'recipient', packageId, revoked: true };
+    const permit = parsePermit(value['permit']);
+    return permit ? { channel: 'recipient', packageId, permit } : null;
+  }
+  return null;
+}
+
+/** A package as the server returns it to its reader, checked field by field; the restriction set is re-validated. */
+function parseView(value: unknown, action: Action): PackageView {
+  if (!isRecord(value)) throw unexpected(action);
+  const { id, senderId, createdAt, contentType, title, restrictionDigest, iv, ciphertext, revoked, viewerTotal } = value;
+  if (typeof id !== 'string' || typeof senderId !== 'string' || typeof createdAt !== 'number' || typeof contentType !== 'string'
+    || typeof title !== 'string' || typeof restrictionDigest !== 'string' || typeof iv !== 'string' || typeof ciphertext !== 'string'
+    || typeof revoked !== 'boolean' || typeof viewerTotal !== 'number' || !Number.isSafeInteger(viewerTotal) || viewerTotal < 0) {
+    throw unexpected(action);
+  }
+  let restrictions;
+  try {
+    restrictions = parseRestrictionSet(value['restrictions']);
+  } catch {
+    throw unexpected(action);
+  }
+  const view: PackageView = { id, senderId, createdAt, contentType, title, restrictions, restrictionDigest, iv, ciphertext, revoked, viewerTotal };
+  if (value['permit'] !== undefined) {
+    const permit = parsePermit(value['permit']);
+    if (!permit) throw unexpected(action);
+    view.permit = permit;
+  }
+  return view;
+}
+
+/** One audit row, checked field by field. */
+function parseAuditEntry(value: unknown): AuditEntry {
+  if (!isRecord(value) || typeof value['seq'] !== 'number' || typeof value['at'] !== 'number' || typeof value['packageId'] !== 'string'
+    || typeof value['actorId'] !== 'string' || typeof value['kind'] !== 'string' || !isRecord(value['detail'])) {
+    throw unexpected('audit');
+  }
+  return {
+    seq: value['seq'], at: value['at'], packageId: value['packageId'], actorId: value['actorId'],
+    kind: value['kind'] as AuditEntry['kind'], detail: value['detail'],
+  };
+}
+
+/** Knobs for tests: the WebSocket class and how long to wait between reconnect attempts. */
+export interface ApiClientOptions {
+  webSocket?: typeof WebSocket;
+  /** Delay before each successive reconnect attempt; the last value repeats. Reset by a good connection. */
+  reconnectDelaysMs?: readonly number[];
+}
+
+const RECONNECT_DELAYS_MS = [500, 1000, 2000, 5000, 15000] as const;
+// The server closes a socket whose token is unknown or expired with this code (push.ts WS_UNAUTHORIZED).
+const WS_UNAUTHORIZED = 4401;
+
 /**
- * Builds the sender's client for the server at `base` (in the app, the page's own origin; Vite
- * forwards /api to the server). `fetchImpl` is replaceable for tests.
+ * Builds the client for the server at `base` (in the app, the page's own origin; Vite forwards /api
+ * and /ws to the server). `fetchImpl` is replaceable for tests.
  */
-export function createSenderApi(base: string, fetchImpl: typeof fetch = fetch): SenderApi {
+export function createApiClient(base: string, fetchImpl: typeof fetch = fetch, options: ApiClientOptions = {}): ApiClient {
   const origin = new URL(base);
   requireEncryptedChannel(origin);
+  const delays = options.reconnectDelaysMs?.length ? options.reconnectDelaysMs : RECONNECT_DELAYS_MS;
 
   // The login token lives only in this closure: never in storage, so it dies with the tab.
   let session: { token: string; expiresAt: number } | null = null;
+  // Every open push channel, so losing the session can stop each from reconnecting.
+  const channels = new Set<() => void>();
+
+  /** Forgets the login and silences every push channel; the next call has to sign in again. */
+  function signOut(): void {
+    session = null;
+    for (const halt of [...channels]) halt();
+  }
 
   /** The token for the next call, or a signed-out error without touching the network. */
   function bearer(): string {
     if (session && Date.now() < session.expiresAt) return `Bearer ${session.token}`;
-    session = null;
-    throw new ApiError(401, explain('users', 401, null));
+    signOut();
+    throw new ApiError(401, failureMessage('users', 401, null));
   }
 
-  /** One request: JSON in, JSON out, errors turned into ApiErrors. */
-  async function call(action: Action, method: 'GET' | 'POST', path: string, body?: unknown, withToken = true): Promise<unknown> {
+  /** One request: JSON in, the status and parsed JSON out. Only a dead network throws here. */
+  async function request(action: Action, method: 'GET' | 'POST', path: string, body?: unknown, withToken = true): Promise<{ status: number; data: unknown }> {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (withToken) headers['authorization'] = bearer();
     const init: RequestInit = {
@@ -121,12 +239,90 @@ export function createSenderApi(base: string, fetchImpl: typeof fetch = fetch): 
     } catch {
       data = null;
     }
-    if (!res.ok) {
-      // The server forgot this login (expired or pruned): drop it so the next call asks for a new one.
-      if (res.status === 401) session = null;
-      throw new ApiError(res.status, explain(action, res.status, data));
-    }
+    // The server forgot this login (expired or pruned): drop it so the next call asks for a new one.
+    if (res.status === 401 && withToken) signOut();
+    return { status: res.status, data };
+  }
+
+  /** A request that must succeed; any other status becomes an ApiError in plain words (NFR-19). */
+  async function call(action: Action, method: 'GET' | 'POST', path: string, body?: unknown, withToken = true): Promise<unknown> {
+    const { status, data } = await request(action, method, path, body, withToken);
+    if (status < 200 || status >= 300) throw new ApiError(status, failureMessage(action, status, data));
     return data;
+  }
+
+  const packagePath = (id: string, tail = '') => `/api/packages/${encodeURIComponent(id)}${tail}`;
+
+  /** The authenticated push channel, with reconnects. Delivers only well-formed messages from the live socket. */
+  function connect(onMessage: (m: PushMessage) => void, onStatus?: (connected: boolean) => void): () => void {
+    const Socket = options.webSocket ?? globalThis.WebSocket;
+    let stopped = false;
+    let socket: WebSocket | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    // null until the first answer, so a client that never connects still reports `false` once.
+    let up: boolean | null = null;
+
+    const report = (connected: boolean) => {
+      if (up === connected) return;
+      up = connected;
+      onStatus?.(connected);
+    };
+
+    /** Ends this channel for good: no more attempts, no more messages. */
+    const halt = () => {
+      if (stopped) return;
+      stopped = true;
+      channels.delete(halt);
+      clearTimeout(timer);
+      const live = socket;
+      socket = null;
+      live?.close();
+      report(false);
+    };
+
+    const open = () => {
+      if (stopped) return;
+      // A WebSocket cannot send headers, so the token rides in the query string (protocol.ts).
+      if (!Socket || !session || Date.now() >= session.expiresAt) return halt();
+      const url = new URL('/ws', origin);
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+      url.searchParams.set('token', session.token);
+      const mine = new Socket(url);
+      socket = mine;
+      // Anything from a socket that is no longer the current one is dropped, so a stale or replayed frame cannot act.
+      mine.addEventListener('message', (event) => {
+        if (socket !== mine || typeof event.data !== 'string') return;
+        let frame: unknown;
+        try {
+          frame = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+        // The server greets only an authenticated socket; until then nothing counts as connected.
+        if (isRecord(frame) && frame['channel'] === 'system') {
+          attempt = 0;
+          report(true);
+          return;
+        }
+        const message = parsePush(frame);
+        if (message) onMessage(message);
+      });
+      mine.addEventListener('close', (event) => {
+        if (socket !== mine) return;
+        socket = null;
+        // A dead socket delivers nothing: a permit can only arrive as a message, so a drop can never unlock content.
+        report(false);
+        if (stopped) return;
+        if (event.code === WS_UNAUTHORIZED) return signOut();
+        timer = setTimeout(open, delays[Math.min(attempt, delays.length - 1)]);
+        attempt++;
+      });
+    };
+
+    channels.add(halt);
+    open();
+    return halt;
   }
 
   return {
@@ -159,5 +355,57 @@ export function createSenderApi(base: string, fetchImpl: typeof fetch = fetch): 
       const data = await call('send', 'POST', '/api/packages', pkg);
       if (!isRecord(data) || data['id'] !== pkg.id) throw unexpected('send');
     },
+
+    async inbox() {
+      const data = await call('inbox', 'GET', '/api/inbox');
+      if (!isRecord(data) || !Array.isArray(data['packages'])) throw unexpected('inbox');
+      return data['packages'].map((entry: unknown) => parseView(entry, 'inbox'));
+    },
+
+    async getPackage(id) {
+      return parseView(await call('getPackage', 'GET', packagePath(id)), 'getPackage');
+    },
+
+    async requestKey(id): Promise<string | KeyRefusal> {
+      const { status, data } = await request('requestKey', 'POST', packagePath(id, '/key'));
+      if (status === 200) {
+        if (!isRecord(data) || typeof data['wrappedKey'] !== 'string' || data['wrappedKey'] === '') throw unexpected('requestKey');
+        return data['wrappedKey'];
+      }
+      // A refusal is an answer, not a failure: the viewer shows why (revoked, not sent to you).
+      if (status === 403 && isRecord(data) && data['refused'] === true
+        && (data['reason'] === 'NOT_RECIPIENT' || data['reason'] === 'REVOKED' || data['reason'] === 'UNKNOWN_PACKAGE')) {
+        return { refused: true, reason: data['reason'] };
+      }
+      throw new ApiError(status, failureMessage('requestKey', status, data));
+    },
+
+    async revoke(id) {
+      await call('revoke', 'POST', packagePath(id, '/revoke'));
+    },
+
+    async sendEvent(id, event) {
+      await call('sendEvent', 'POST', packagePath(id, '/events'), event);
+    },
+
+    async reportViewers(id, total) {
+      const data = await call('reportViewers', 'POST', packagePath(id, '/viewers'), { total });
+      if (!isRecord(data) || typeof data['total'] !== 'number') throw unexpected('reportViewers');
+    },
+
+    async respondPermit(id, viewerId, permit) {
+      await call('respondPermit', 'POST', packagePath(id, '/permit'), { viewerId, ...permit });
+    },
+
+    async audit() {
+      const data = await call('audit', 'GET', '/api/audit');
+      if (!isRecord(data) || !Array.isArray(data['records'])) throw unexpected('audit');
+      return data['records'].map(parseAuditEntry);
+    },
+
+    connect,
   };
 }
+
+/** The same client under its first name; the sender-only code and its tests keep using it. */
+export const createSenderApi = (base: string, fetchImpl: typeof fetch = fetch): ApiClient => createApiClient(base, fetchImpl);
