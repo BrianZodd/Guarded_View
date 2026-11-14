@@ -16,9 +16,9 @@ import type { Jwk } from './envelope.ts';
  *   POST /api/packages/:id/key                                   -> { wrappedKey } | 403 KeyRefusal
  *   POST /api/packages/:id/revoke  (sender only)                 -> 204
  *   POST /api/packages/:id/events  SourceEvent                   -> 202  (pushed to sender over WS)
- *   POST /api/packages/:id/viewers ViewerTotalReport (recipient)  -> 204  (stored as max(old, new))
+ *   POST /api/packages/:id/viewers ViewerTotalReport (recipient)  -> 200 { total }  (stored as max(old, new); 409 once revoked)
  *   POST /api/packages/:id/permit  PermitResponse & { viewerId: string } (sender only)  -> 202  (pushed to recipient over WS)
- *   GET  /api/audit                (own records only)            -> { records: AuditRecord[] }
+ *   GET  /api/audit                (sender: all rows on own packages; anyone: own actions)  -> { records: AuditEntry[] }
  *   WS   /ws?token=...             server -> client PushMessage
  */
 
@@ -43,6 +43,20 @@ export type KeyRefusalReason = 'NOT_RECIPIENT' | 'REVOKED' | 'UNKNOWN_PACKAGE';
 export interface KeyRefusal {
   refused: true;
   reason: KeyRefusalReason;
+}
+
+/** The kinds of row the server writes to its audit log (FR-17, NFR-12); the viewer events are SourceEvent kinds. */
+export type AuditKind =
+  | SourceEvent['kind'] | 'KEY_RELEASED' | 'KEY_REFUSED' | 'PERMIT_RESPONSE' | 'REVOKED' | 'VIEWERS';
+
+/** One row of GET /api/audit: who did what to which package, and when. Control information only, never content or keys. */
+export interface AuditEntry {
+  seq: number;
+  at: number;
+  packageId: string;
+  actorId: string;
+  kind: AuditKind;
+  detail: Record<string, unknown>;
 }
 
 /**

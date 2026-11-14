@@ -2,14 +2,15 @@ import { RESTRICTION_TYPES, type AuthVerifyRequest } from '@guarded-view/core';
 import { sourceEvent, respondPermit, requestKey } from './notifications.ts';
 import { register, users } from './accounts.ts';
 import { issueChallenge, verifyAndIssueToken } from './auth.ts';
-import { getPackage, inbox, revoke, upload } from './packages.ts';
+import { getPackage, inbox, reportViewers, revoke, upload } from './packages.ts';
+import { readAudit } from './audit.ts';
 import { HttpError, json, readJson, type Handler, type Route } from './router.ts';
 
 /**
  * The route table: every route in protocol.ts's header comment, and whether it needs a token.
  * WBS 12.1 built the gateway's own routes (health and the two auth steps); 12.5 added accounts
- * (accounts.ts) and 12.2-12.4 the package store and revocation (packages.ts). The rest are
- * registered so the gate already guards them, and answer 501 until their task lands.
+ * (accounts.ts), 12.2-12.4 the package store and revocation (packages.ts) and WBS 12.6 the key broker
+ * and notifications (notifications.ts); the viewer totals live in packages.ts and the audit read in audit.ts.
  */
 
 // Account ids are short user-chosen names like "brian"; anything longer is refused before touching the database.
@@ -59,11 +60,6 @@ const verify: Handler = async ({ req, res, db }) => {
   json(res, 200, session);
 };
 
-// nova: 501 for routes owned by later tasks (the Stage 7 key broker, viewer totals, WBS 12.6
-// notifications and the audit read) — each task swaps `notYet` for its handler; the path and access
-// level here already match protocol.ts.
-const notYet: Handler = ({ res }) => json(res, 501, { error: 'not implemented yet' });
-
 /** The full table. `access: 'public'` only where protocol.ts says so; everything else needs a Bearer token. */
 export const routes: Route[] = [
   // Open without a token.
@@ -79,7 +75,7 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/packages/:id/key', access: 'token', handler: requestKey },
   { method: 'POST', path: '/api/packages/:id/revoke', access: 'token', handler: revoke },
   { method: 'POST', path: '/api/packages/:id/events', access: 'token', handler: sourceEvent },
-  { method: 'POST', path: '/api/packages/:id/viewers', access: 'token', handler: notYet },
+  { method: 'POST', path: '/api/packages/:id/viewers', access: 'token', handler: reportViewers },
   { method: 'POST', path: '/api/packages/:id/permit', access: 'token', handler: respondPermit },
-  { method: 'GET', path: '/api/audit', access: 'token', handler: notYet },
+  { method: 'GET', path: '/api/audit', access: 'token', handler: readAudit },
 ];
