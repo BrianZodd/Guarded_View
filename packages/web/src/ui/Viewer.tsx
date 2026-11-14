@@ -5,8 +5,10 @@ import {
 } from '@guarded-view/core';
 import { ApiError } from '../api.http.ts';
 import type { ApiClient } from '../api.ts';
+import { requestScreenDetails } from '../ss2/display.ts';
 import { SecureRenderer } from '../ss3/SecureRenderer.tsx';
 import { useViewerSession } from '../ss3/useViewerSession.ts';
+import { onReconnect } from './pushHub.ts';
 
 /**
  * The protected viewer (WBS 14.1, BLUEPRINT.md Stage 6): fetch the package, explain the camera check
@@ -41,6 +43,8 @@ export function refusalFor(err: unknown): string {
 /** Consent answers given before the camera starts. `recordSa` is asked only under RECORD_SA. */
 interface Consent {
   recordSa: boolean | undefined;
+  /** Under NO_EXT_DISPLAY: whether the browser gave this page the screen list. False leaves the check UNKNOWN. */
+  screenList?: boolean;
 }
 
 export function Viewer({ api, packageId, self, unwrap, startAssessor, onClose }: ViewerProps) {
@@ -83,6 +87,18 @@ export function Viewer({ api, packageId, self, unwrap, startAssessor, onClose }:
 function ConsentGate({ pkg, onAccept, onDecline }: { pkg: PackageView; onAccept(c: Consent): void; onDecline(): void }) {
   const recordSa = hasRestriction(pkg.restrictions, 'RECORD_SA') !== undefined;
   const [keepPicture, setKeepPicture] = useState<boolean | null>(null);
+  const [asking, setAsking] = useState(false);
+  const needsDisplay = hasRestriction(pkg.restrictions, 'NO_EXT_DISPLAY') !== undefined;
+
+  /** The screen-list prompt needs this click, and the tick loop never prompts, so it is asked here. */
+  async function accept(): Promise<void> {
+    const consent: Consent = { recordSa: recordSa ? keepPicture === true : undefined };
+    if (needsDisplay) {
+      setAsking(true);
+      consent.screenList = await requestScreenDetails();
+    }
+    onAccept(consent);
+  }
   return (
     <section className="card" aria-label="Before you open this">
       <p>
@@ -91,6 +107,7 @@ function ConsentGate({ pkg, onAccept, onDecline }: { pkg: PackageView; onAccept(
       </p>
       {hasRestriction(pkg.restrictions, 'NO_EXT_RECORDING') && <p>It also checks that no other phone is in view.</p>}
       {hasRestriction(pkg.restrictions, 'ALLOWED_LOCATION') && <p>It also checks where you are, so your browser will ask for your location.</p>}
+      {needsDisplay && <p>It also checks that no second screen or projector is connected, so your browser may ask to see your screens.</p>}
       {recordSa && (
         <fieldset className="checklist">
           <legend>The sender may want to see your surroundings if you ask them to unlock this. Allow that?</legend>
@@ -101,7 +118,7 @@ function ConsentGate({ pkg, onAccept, onDecline }: { pkg: PackageView; onAccept(
       <div className="actions">
         <button type="button" className="secondary" onClick={onDecline}>Not now</button>
         {/* Under RECORD_SA the question must be answered either way before the camera starts. */}
-        <button type="button" disabled={recordSa && keepPicture === null} onClick={() => onAccept({ recordSa: recordSa ? keepPicture === true : undefined })}>
+        <button type="button" disabled={asking || (recordSa && keepPicture === null)} onClick={() => void accept()}>
           Start camera
         </button>
       </div>
@@ -128,6 +145,10 @@ function Session({ pkg, self, consent, api, unwrap, startAssessor, onClose }: Se
   const [permit, setPermit] = useState<PermitResponse | null>(pkg.permit ?? null);
   const [decision, setDecision] = useState<AccessDecision | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
+  // The push channel; while it is down an answer from the sender cannot arrive, so none is assumed.
+  const [linked, setLinked] = useState(true);
+  const permitRef = useRef(permit);
+  permitRef.current = permit;
 
   const session = useViewerSession(pkg, assessor, self, consent.recordSa, permit, api, unwrap, (d: AccessDecision, _s: ViewerState) => setDecision(d));
   // The newest `send`, for the push listener below, which is set up once.
@@ -149,21 +170,33 @@ function Session({ pkg, self, consent, api, unwrap, startAssessor, onClose }: Se
   }, [startAssessor]);
 
   // The sender's answers and withdrawals arrive over the push channel (patent 734-750, FR-24).
-  useEffect(() => api.connect((message) => {
-    if (message.channel !== 'recipient' || message.packageId !== pkg.id) return;
-    if ('revoked' in message) {
-      sendRef.current({ kind: 'REVOKED' });
-      return;
-    }
-    const answer = message.permit;
-    if (answer.decision === 'DENY') {
-      sendRef.current({ kind: 'PERMIT_DENIED' });
-      return;
-    }
-    // REMOVE or REPLACE: the session evaluates the effective set from its next tick.
-    setPermit(answer);
-    sendRef.current({ kind: 'PERMIT_GRANTED', removed: answer.decision === 'REMOVE' ? answer.remove : [] });
-  }), [api, pkg.id]);
+  useEffect(() => {
+    /** Applies one answer from the sender: a denial conceals, anything else changes the set in force. */
+    const apply = (answer: PermitResponse): void => {
+      if (answer.decision === 'DENY') {
+        sendRef.current({ kind: 'PERMIT_DENIED' });
+        return;
+      }
+      // REMOVE or REPLACE: the session evaluates the effective set from its next tick.
+      setPermit(answer);
+      sendRef.current({ kind: 'PERMIT_GRANTED', removed: answer.decision === 'REMOVE' ? answer.remove : [] });
+    };
+    let live = true;
+    // The server keeps the permit and revoked state but replays no push, so a return to connected re-reads them.
+    const resync = onReconnect(() => {
+      api.getPackage(pkg.id).then((view) => {
+        if (!live) return;
+        if (view.revoked) sendRef.current({ kind: 'REVOKED' });
+        else if (view.permit && view.permit.decision !== 'DENY' && JSON.stringify(view.permit) !== JSON.stringify(permitRef.current)) apply(view.permit);
+      }, () => {});
+    });
+    const stop = api.connect((message) => {
+      if (message.channel !== 'recipient' || message.packageId !== pkg.id) return;
+      if ('revoked' in message) sendRef.current({ kind: 'REVOKED' });
+      else apply(message.permit);
+    }, (up) => { setLinked(up); resync(up); });
+    return () => { live = false; stop(); };
+  }, [api, pkg.id]);
 
   // Track connectivity so the screen can say when the sender cannot be asked.
   useEffect(() => {
@@ -201,6 +234,10 @@ function Session({ pkg, self, consent, api, unwrap, startAssessor, onClose }: Se
       />
       {/* nova: SecureRenderer shows photos only; a text package stays concealed — upgrade with SS3's text path (ROADMAP open item). */}
       {!showable && <p className="note">Messages cannot be shown in this build yet; photos can.</p>}
+      {!linked && <p className="note" role="status">Reconnecting to the server. An answer from the sender may be delayed, and nothing is shown until it arrives.</p>}
+      {consent.screenList === false && (
+        <p className="note">Your browser did not share the list of screens, so this app cannot confirm that no second screen is connected. It may stay hidden for that reason.</p>
+      )}
       <p className="note camera-label">Your camera (the picture stays on this device)</p>
       <video ref={videoRef} playsInline muted className="gv-camera" />
       <div className="actions">

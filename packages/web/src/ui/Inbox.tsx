@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { describeRestriction, type PackageView } from '@guarded-view/core';
 import type { ApiClient } from '../api.ts';
+import { onReconnect } from './pushHub.ts';
 
 /**
  * The inbox (WBS 14.1, BLUEPRINT.md Stage 6): two lists, "Received" and "Sent". Received items open
@@ -16,6 +17,8 @@ interface InboxProps {
   lastSent?: string | null;
   onOpen(id: string): void;
   onCompose(): void;
+  /** Called after a sent item was withdrawn, so the app can drop requests still open for it. */
+  onWithdrawn?(id: string): void;
 }
 
 /** The restrictions of a package as one plain sentence list, in the recipient's own words (FR-02). */
@@ -23,7 +26,7 @@ export function restrictionSummary(pkg: PackageView): string {
   return pkg.restrictions.restrictions.map(describeRestriction).join(' ');
 }
 
-export function Inbox({ api, self, lastSent = null, onOpen, onCompose }: InboxProps) {
+export function Inbox({ api, self, lastSent = null, onOpen, onCompose, onWithdrawn }: InboxProps) {
   const [items, setItems] = useState<PackageView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The sent item whose "Withdraw" was pressed and is waiting for a second confirming press.
@@ -45,7 +48,7 @@ export function Inbox({ api, self, lastSent = null, onOpen, onCompose }: InboxPr
     // A withdrawal pushed by a sender shows up at once, without waiting for a reload (FR-24).
     const disconnect = api.connect((message) => {
       if ('revoked' in message && open) load(() => open);
-    });
+    }, onReconnect(() => { if (open) load(() => open); }));
     return () => {
       open = false;
       disconnect();
@@ -58,6 +61,7 @@ export function Inbox({ api, self, lastSent = null, onOpen, onCompose }: InboxPr
     setRevokeError(null);
     try {
       await api.revoke(id);
+      onWithdrawn?.(id);
       load();
     } catch {
       setRevokeError('It could not be withdrawn. Check the connection and try again.');

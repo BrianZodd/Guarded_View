@@ -127,7 +127,8 @@ describe('protected viewer (WBS 14.1)', () => {
     await open('brian', id, [1], client('brian', log));
     await click(button('Start camera'));
     await until(() => shownImage() !== null);
-    expect(log).toEqual(['key']);
+    expect(log[0]).toBe('key');
+    expect(log.filter((k) => k !== 'DISPLAYED')).toEqual(['key']);
     expect(shownImage()!.getAttribute('src')?.startsWith('blob:')).toBe(true);
     expect(text()).toContain('Checking your surroundings');
   });
@@ -204,7 +205,8 @@ describe('protected viewer (WBS 14.1)', () => {
     await open('brian', id, [2], client('brian', log));
     await click(button('Start camera'));
     await until(() => shownImage() !== null);
-    expect(log).toEqual(['key']);
+    expect(log[0]).toBe('key');
+    expect(log.filter((k) => k !== 'DISPLAYED')).toEqual(['key']);
   });
 
   it('WBS 12.4: a stored "keep locked" answer changes nothing, and the photo stays hidden', async () => {
@@ -222,6 +224,51 @@ describe('protected viewer (WBS 14.1)', () => {
     await click(button('Start camera'));
     await until(() => text().includes('Messages cannot be shown in this build yet'));
     expect(shownImage()).toBeNull();
+  });
+
+  it('FR-22, NFR-22: under NO_EXT_DISPLAY the Start button itself asks for the screen list, and a refusal is said in plain words', async () => {
+    const set: RestrictionSet = { version: 1, restrictions: [{ type: 'NO_EXT_DISPLAY' }] };
+    const id = await sendFrom('amaurys', ['brian'], set);
+    const w = window as unknown as { getScreenDetails?: () => Promise<unknown> };
+    let asked = 0;
+    w.getScreenDetails = async () => { asked += 1; throw new DOMException('no', 'NotAllowedError'); };
+    try {
+      await open('brian', id, [1]);
+      await until(() => text().includes('no second screen or projector'));
+      expect(asked).toBe(0);
+      await click(button('Start camera'));
+      expect(asked).toBe(1);
+      await until(() => text().includes('did not share the list of screens'));
+      expect(shownImage()).toBeNull();
+    } finally {
+      delete w.getScreenDetails;
+    }
+  });
+
+  it('NFR-22: an answer missed while the push channel was down is read again on reconnect, and never applied before', async () => {
+    const id = await sendFrom('amaurys', ['brian']);
+    let setUp: (up: boolean) => void = () => {};
+    const base = client('brian');
+    const flaky: ViewerClient = {
+      ...base,
+      connect: (f, status) => {
+        let up = true;
+        const stop = base.connect((m) => { if (up) f(m); }, status);
+        setUp = (v) => { up = v; status?.(v); };
+        return stop;
+      },
+    };
+    await open('brian', id, [2], flaky);
+    await click(button('Start camera'));
+    await until(() => text().includes('We asked the sender to unlock this.'));
+
+    await act(async () => { setUp(false); });
+    await act(async () => { await server.as('amaurys').respondPermit(id, 'brian', { decision: 'REMOVE', remove: ['NUM_VIEWERS'] }); });
+    await until(() => text().includes('Reconnecting to the server'));
+    expect(shownImage()).toBeNull();
+
+    await act(async () => { setUp(true); });
+    await until(() => shownImage() !== null);
   });
 
   it('overlay wording: one line per unmet restriction, and the offline case', () => {

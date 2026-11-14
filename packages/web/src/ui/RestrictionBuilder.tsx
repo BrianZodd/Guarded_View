@@ -11,7 +11,7 @@ import { toggleRecipient } from './RecipientsStep.tsx';
  */
 
 /** Switch labels and the notes BLUEPRINT.md Stage 6 asks for under specific switches. */
-const LABELS: Record<AuthorableType, { label: string; note?: string }> = {
+export const LABELS: Record<AuthorableType, { label: string; note?: string }> = {
   NUM_VIEWERS: { label: 'Limit how many people can look at once' },
   MAX_VIEWERS: { label: 'Limit how many people can see it in total' },
   ALLOW_PEOPLE: { label: 'Only these people may open it' },
