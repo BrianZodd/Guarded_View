@@ -124,7 +124,8 @@ function Session({ pkg, self, consent, api, unwrap, startAssessor, onClose }: Se
   const videoRef = useRef<HTMLVideoElement>(null);
   const [assessor, setAssessor] = useState<Assessor | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [permit, setPermit] = useState<PermitResponse | null>(null);
+  // Start from the sender's stored answer, if any (WBS 12.4): one pushed while this device was offline still applies.
+  const [permit, setPermit] = useState<PermitResponse | null>(pkg.permit ?? null);
   const [decision, setDecision] = useState<AccessDecision | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
 

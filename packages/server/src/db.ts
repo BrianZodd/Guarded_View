@@ -50,6 +50,7 @@ export function openDatabase(path = 'data/guarded-view.sqlite'): DatabaseSync {
       recipient_id TEXT NOT NULL,
       wrapped_key  TEXT NOT NULL,
       viewer_total INTEGER NOT NULL DEFAULT 0,
+      permit_json  TEXT,
       PRIMARY KEY (package_id, recipient_id)
     );
 
@@ -65,6 +66,7 @@ export function openDatabase(path = 'data/guarded-view.sqlite'): DatabaseSync {
     CREATE INDEX IF NOT EXISTS audit_at ON audit(at);
   `);
   ensureViewerTotal(db);
+  ensurePermitColumn(db);
   // The inbox looks packages up by recipient, which the primary key (package first) cannot serve.
   db.exec('CREATE INDEX IF NOT EXISTS package_recipients_recipient ON package_recipients(recipient_id)');
   return db;
@@ -79,6 +81,17 @@ export function ensureViewerTotal(db: DatabaseSync): void {
   const columns = db.prepare('PRAGMA table_info(package_recipients)').all() as unknown as { name: string }[];
   if (!columns.some((c) => c.name === 'viewer_total')) {
     db.exec('ALTER TABLE package_recipients ADD COLUMN viewer_total INTEGER NOT NULL DEFAULT 0');
+  }
+}
+
+/**
+ * WBS 12.4: `permit_json` holds the sender's latest answer to this recipient's permit request (NULL
+ * until they answer). Files made before it existed gain the column here, the same way as viewer_total.
+ */
+export function ensurePermitColumn(db: DatabaseSync): void {
+  const columns = db.prepare('PRAGMA table_info(package_recipients)').all() as unknown as { name: string }[];
+  if (!columns.some((c) => c.name === 'permit_json')) {
+    db.exec('ALTER TABLE package_recipients ADD COLUMN permit_json TEXT');
   }
 }
 

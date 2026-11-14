@@ -1,4 +1,5 @@
 import { RESTRICTION_TYPES, parseRestrictionSet, type SourceEvent, type RestrictionType, type PermitResponse } from '@guarded-view/core';
+import { recordPermit } from './packages.ts';
 import { HttpError, json, readJson, type Handler } from './router.ts';
 
 function object(value: unknown): Record<string, unknown> {
@@ -64,6 +65,8 @@ export const respondPermit: Handler = async ({ req, res, db, push, params, accou
   if (!db.prepare('SELECT 1 FROM package_recipients WHERE package_id = ? AND recipient_id = ?').get(id, b.viewerId)) throw new HttpError(403, 'not a recipient');
   db.prepare('INSERT INTO audit (at, package_id, actor_id, kind, detail_json) VALUES (?, ?, ?, ?, ?)')
     .run(Date.now(), id, accountId, 'PERMIT_RESPONSE', JSON.stringify({ viewerId: b.viewerId, ...permit }));
+  // WBS 12.4: keep it for this recipient's next fetch, in case their device is offline right now.
+  recordPermit(db, id, b.viewerId, permit);
   json(res, 202, { delivered: push.pushTo(b.viewerId, { channel: 'recipient', packageId: id, permit }) });
 };
 

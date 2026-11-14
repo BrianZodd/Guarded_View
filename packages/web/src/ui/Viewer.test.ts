@@ -195,6 +195,27 @@ describe('protected viewer (WBS 14.1)', () => {
     expect(button('Start camera').disabled).toBe(false);
   });
 
+  it('WBS 12.4: an unlock the sender gave while the recipient was away applies when they next open it', async () => {
+    const id = await sendFrom('amaurys', ['brian']);
+    // The sender removes "one viewer at a time" while brian has nothing open.
+    await server.as('amaurys').respondPermit(id, { decision: 'REMOVE', remove: ['NUM_VIEWERS'] });
+    const log: string[] = [];
+    // Two faces would conceal under the original set; the stored answer lifts that restriction.
+    await open('brian', id, [2], client('brian', log));
+    await click(button('Start camera'));
+    await until(() => shownImage() !== null);
+    expect(log).toEqual(['key']);
+  });
+
+  it('WBS 12.4: a stored "keep locked" answer changes nothing, and the photo stays hidden', async () => {
+    const id = await sendFrom('amaurys', ['brian']);
+    await server.as('amaurys').respondPermit(id, { decision: 'DENY' });
+    await open('brian', id, [2]);
+    await click(button('Start camera'));
+    await until(() => text().includes('We asked the sender to unlock this.'));
+    expect(shownImage()).toBeNull();
+  });
+
   it('a message package stays concealed with a note, because the renderer shows photos only', async () => {
     const id = await sendFrom('amaurys', ['brian'], ALONE, 'text/plain');
     await open('brian', id, [1]);
