@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
   RestrictionValidationError, parseRestrictionSet, restrictionDigest,
-  type PackageView, type ProtectedPackage, type RestrictionSet,
+  type PackageView, type PermitResponse, type ProtectedPackage, type RestrictionSet,
 } from '@guarded-view/core';
 import { HttpError, json, readJson, type Handler } from './router.ts';
 
@@ -131,18 +131,20 @@ interface PackageRow {
   revoked_at: number | null;
   /** null when the asking account is not a recipient. */
   viewer_total: number | null;
+  /** The sender's latest answer to this account's permit request; null if none (or not a recipient). */
+  permit_json: string | null;
 }
 
 // The package, plus the asker's own running viewer total (patent (2)) when they are a recipient.
 const SELECT_FOR_ACCOUNT = `
   SELECT p.id, p.sender_id, p.created_at, p.content_type, p.title, p.restrictions_json, p.restriction_digest,
-         p.iv, p.ciphertext, p.revoked_at, r.viewer_total
+         p.iv, p.ciphertext, p.revoked_at, r.viewer_total, r.permit_json
   FROM packages p
   LEFT JOIN package_recipients r ON r.package_id = p.id AND r.recipient_id = ?`;
 
 /** Turns a row into what a reader may see: everything except the wrapped keys, which this never selects. */
 function toView(row: PackageRow): PackageView {
-  return {
+  const view: PackageView = {
     id: row.id,
     senderId: row.sender_id,
     createdAt: row.created_at,
@@ -155,6 +157,9 @@ function toView(row: PackageRow): PackageView {
     revoked: row.revoked_at !== null,
     viewerTotal: row.viewer_total ?? 0,
   };
+  // Only the asking account's own delivery row is joined, so no one ever sees another reader's answer.
+  if (row.permit_json !== null) view.permit = JSON.parse(row.permit_json) as PermitResponse;
+  return view;
 }
 
 /** One package for one account. Only its sender and its named recipients may read it (FR-15). */
@@ -194,6 +199,17 @@ export function revokePackage(
   db.prepare('INSERT INTO audit (at, package_id, actor_id, kind, detail_json) VALUES (?, ?, ?, ?, ?)').run(now, packageId, accountId, 'REVOKED', '{}');
   const recipients = db.prepare('SELECT recipient_id FROM package_recipients WHERE package_id = ?').all(packageId) as { recipient_id: string }[];
   return { notify: recipients.map((r) => r.recipient_id) };
+}
+
+/**
+ * WBS 12.4, the update half: keep the sender's latest answer for one recipient, replacing any earlier
+ * one, so it reaches that recipient on their next fetch even if they were offline when it was pushed.
+ * The server stores the answer; it never applies or evaluates it (invariant 6).
+ */
+export function recordPermit(db: DatabaseSync, packageId: string, recipientId: string, permit: PermitResponse): boolean {
+  const result = db.prepare('UPDATE package_recipients SET permit_json = ? WHERE package_id = ? AND recipient_id = ?')
+    .run(JSON.stringify(permit), packageId, recipientId);
+  return Number(result.changes) === 1;
 }
 
 /** POST /api/packages (token): 201 { id }, 409 for a reused id, 400 for anything malformed, 403 for someone else's name. */

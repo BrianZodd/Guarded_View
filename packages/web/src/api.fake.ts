@@ -1,4 +1,4 @@
-import type { AccountEntry, Jwk, KeyRefusal, PackageView, ProtectedPackage, PushMessage } from '@guarded-view/core';
+import type { AccountEntry, Jwk, KeyRefusal, PackageView, PermitResponse, ProtectedPackage, PushMessage } from '@guarded-view/core';
 import { ApiError } from './api.http.ts';
 import type { ApiClient } from './api.ts';
 
@@ -51,13 +51,18 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
   const packages: ProtectedPackage[] = [];
   const revoked = new Set<string>();
   const viewerTotals = new Map<string, number>();
+  // The sender's latest answer per package and recipient, as the server's permit_json column (WBS 12.4).
+  const permits = new Map<string, PermitResponse>();
   // Open "sockets", per account, like the gateway's push channel (push.ts).
   const listeners = new Map<string, Set<(m: PushMessage) => void>>();
 
   /** A package as its reader sees it: every wrapped key stripped, the reader's own viewer total. */
   function toView(pkg: ProtectedPackage, reader: string): PackageView {
     const { recipients: _stripped, ...rest } = pkg;
-    return { ...rest, revoked: revoked.has(pkg.id), viewerTotal: viewerTotals.get(`${pkg.id}/${reader}`) ?? 0 };
+    const view: PackageView = { ...rest, revoked: revoked.has(pkg.id), viewerTotal: viewerTotals.get(`${pkg.id}/${reader}`) ?? 0 };
+    const permit = permits.get(`${pkg.id}/${reader}`);
+    if (permit) view.permit = permit;
+    return view;
   }
 
   /** Looks a package up by id, or fails the way the server's 404 does. */
@@ -126,7 +131,10 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
       async respondPermit(id, permit) {
         // nova: the fake tells every recipient; the server route also needs the viewer's id (SenderPrompt task).
         const pkg = find(id);
-        for (const recipient of Object.keys(pkg.recipients)) pushTo(recipient, { channel: 'recipient', packageId: id, permit });
+        for (const recipient of Object.keys(pkg.recipients)) {
+          permits.set(`${id}/${recipient}`, permit);
+          pushTo(recipient, { channel: 'recipient', packageId: id, permit });
+        }
       },
       async audit() {
         return [];
