@@ -134,7 +134,7 @@ export function E2EDemo() {
         </div>
         {sent.length > 0 && (
           <div className="gv-strip">
-            <span>sent to the sender <b>{sent.join(', ')}</b></span>
+            <span>events raised, not delivered anywhere in this one-device demo <b>{sent.join(', ')}</b></span>
           </div>
         )}
         <div style={{ marginBlock: '0.75rem' }}>

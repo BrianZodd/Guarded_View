@@ -88,6 +88,7 @@ test('FR-14, FR-15, FR-21, FR-24, FR-25: durable identity through broker and tar
     const incoming = once(sender.socket, 'message');
     assert.equal((await alice.call(`/api/packages/${pkg.id}/events`, {
       kind, viewerId: 'alice', at: Date.now(), unmet: ['NUM_VIEWERS'],
+      ...(kind === 'PERMIT_REQUEST' ? { summary: { at: Date.now(), faceCount: 2, topScore: 0.9 } } : {}),
     })).status, 202);
     const [data] = await incoming;
     controller.receive(JSON.parse(data.toString()));
@@ -99,7 +100,7 @@ test('FR-14, FR-15, FR-21, FR-24, FR-25: durable identity through broker and tar
   await controller.respond(pkg.id, 'alice', { decision: 'REMOVE', remove: ['NUM_VIEWERS'] });
   const [data] = await response;
   assert.deepEqual(JSON.parse(data.toString()), { channel: 'recipient', packageId: pkg.id,
-    permit: { decision: 'REMOVE', remove: ['NUM_VIEWERS'] } });
+    permit: { decision: 'REMOVE', remove: ['NUM_VIEWERS'] }, seq: 1 });
   // Allow another event-loop turn for an accidental broadcast to arrive.
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.deepEqual(bobMessages, []);

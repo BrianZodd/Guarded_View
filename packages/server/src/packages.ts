@@ -1,8 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
-  RestrictionValidationError, parseRestrictionSet, restrictionDigest,
-  type PackageView, type ProtectedPackage, type RestrictionSet,
+  RestrictionValidationError, composePermit, parseRestrictionSet, restrictionDigest,
+  type PackageSummary, type PackageView, type PermitResponse, type ProtectedPackage, type RestrictionSet,
 } from '@guarded-view/core';
+import { writeAudit } from './audit.ts';
 import { HttpError, json, readJson, type Handler } from './router.ts';
 
 /**
@@ -14,6 +15,9 @@ import { HttpError, json, readJson, type Handler } from './router.ts';
 
 // A 10 MB photo is about 14 MB once encrypted and base64url-encoded, plus the wrapped keys.
 export const MAX_PACKAGE_BYTES = 16 * 1024 * 1024;
+// Live (not withdrawn) packages one account may hold at once: with 16 MiB per package this bounds the
+// disk a stranger can pin per recipient, and the sender can free space by withdrawing.
+export const MAX_LIVE_PACKAGES_PER_RECIPIENT = 64;
 // Matches the composer's title limit (packages/web/src/ui/ContentStep.tsx).
 const MAX_TITLE_LENGTH = 100;
 // Package ids are UUID version 4, generated on the sender's device (envelope.ts).
@@ -85,7 +89,7 @@ export async function parsePackage(body: unknown): Promise<ProtectedPackage> {
   return { id, senderId, createdAt, contentType, title, restrictions, restrictionDigest: body['restrictionDigest'] as string, iv, ciphertext, recipients: wrapped };
 }
 
-export type StoreResult = 'stored' | 'duplicate' | { unknownRecipients: string[] };
+export type StoreResult = 'stored' | 'duplicate' | { unknownRecipients: string[] } | { fullRecipients: string[] };
 
 /**
  * Writes the package row and one row per recipient as a single transaction, so a failure part-way
@@ -98,6 +102,11 @@ export function storePackage(db: DatabaseSync, pkg: ProtectedPackage): StoreResu
   const known = db.prepare('SELECT 1 FROM identities WHERE id = ?');
   const unknownRecipients = Object.keys(pkg.recipients).filter((id) => !known.get(id));
   if (unknownRecipients.length > 0) return { unknownRecipients };
+  // Refuse, naming them, any recipient already holding the maximum of live packages.
+  const held = db.prepare(`SELECT COUNT(*) AS n FROM package_recipients r JOIN packages p ON p.id = r.package_id
+                           WHERE r.recipient_id = ? AND p.revoked_at IS NULL`);
+  const fullRecipients = Object.keys(pkg.recipients).filter((id) => Number((held.get(id) as { n: number | bigint }).n) >= MAX_LIVE_PACKAGES_PER_RECIPIENT);
+  if (fullRecipients.length > 0) return { fullRecipients };
 
   db.exec('BEGIN');
   try {
@@ -131,18 +140,21 @@ interface PackageRow {
   revoked_at: number | null;
   /** null when the asking account is not a recipient. */
   viewer_total: number | null;
+  /** The permit in force after the sender's answers to this account; null if none (or not a recipient). */
+  permit_json: string | null;
+  permit_seq: number | null;
 }
 
 // The package, plus the asker's own running viewer total (patent (2)) when they are a recipient.
 const SELECT_FOR_ACCOUNT = `
   SELECT p.id, p.sender_id, p.created_at, p.content_type, p.title, p.restrictions_json, p.restriction_digest,
-         p.iv, p.ciphertext, p.revoked_at, r.viewer_total
+         p.iv, p.ciphertext, p.revoked_at, r.viewer_total, r.permit_json, r.permit_seq
   FROM packages p
   LEFT JOIN package_recipients r ON r.package_id = p.id AND r.recipient_id = ?`;
 
 /** Turns a row into what a reader may see: everything except the wrapped keys, which this never selects. */
 function toView(row: PackageRow): PackageView {
-  return {
+  const view: PackageView = {
     id: row.id,
     senderId: row.sender_id,
     createdAt: row.created_at,
@@ -155,6 +167,12 @@ function toView(row: PackageRow): PackageView {
     revoked: row.revoked_at !== null,
     viewerTotal: row.viewer_total ?? 0,
   };
+  // Only the asking account's own delivery row is joined, so no one ever sees another reader's answer.
+  if (row.permit_json !== null) {
+    view.permit = JSON.parse(row.permit_json) as PermitResponse;
+    view.permitSeq = Number(row.permit_seq ?? 0);
+  }
+  return view;
 }
 
 /** One package for one account. Only its sender and its named recipients may read it (FR-15). */
@@ -166,14 +184,36 @@ export function viewPackage(db: DatabaseSync, packageId: string, accountId: stri
   return toView(row);
 }
 
-// nova: the inbox returns full PackageViews, ciphertext included, as protocol.ts defines — if lists
-// grow large, add a summary type without `ciphertext` and let the viewer fetch one package at a time.
-/** Everything sent to this account and everything it sent, newest upload first. */
-export function listInbox(db: DatabaseSync, accountId: string): PackageView[] {
+/** One inbox line without the ciphertext, nonce or any key; the SQL never selects them. */
+interface SummaryRow {
+  id: string;
+  sender_id: string;
+  created_at: number;
+  content_type: string;
+  title: string;
+  restrictions_json: string;
+  restriction_digest: string;
+  revoked_at: number | null;
+}
+
+/** Everything sent to this account and everything it sent, newest upload first, as summaries (FR-15). */
+export function listInbox(db: DatabaseSync, accountId: string): PackageSummary[] {
   // Ordered by insertion (rowid), not by the sender's clock, which the server does not trust.
-  const rows = db.prepare(`${SELECT_FOR_ACCOUNT} WHERE p.sender_id = ? OR r.recipient_id IS NOT NULL ORDER BY p.rowid DESC`)
-    .all(accountId, accountId) as unknown as PackageRow[];
-  return rows.map(toView);
+  const rows = db.prepare(`
+    SELECT p.id, p.sender_id, p.created_at, p.content_type, p.title, p.restrictions_json, p.restriction_digest, p.revoked_at
+    FROM packages p
+    WHERE p.sender_id = ? OR EXISTS (SELECT 1 FROM package_recipients r WHERE r.package_id = p.id AND r.recipient_id = ?)
+    ORDER BY p.rowid DESC`).all(accountId, accountId) as unknown as SummaryRow[];
+  return rows.map((row) => ({
+    id: row.id,
+    senderId: row.sender_id,
+    createdAt: row.created_at,
+    contentType: row.content_type,
+    title: row.title,
+    restrictions: JSON.parse(row.restrictions_json) as RestrictionSet,
+    restrictionDigest: row.restriction_digest,
+    revoked: row.revoked_at !== null,
+  }));
 }
 
 /**
@@ -191,23 +231,44 @@ export function revokePackage(
 
   db.prepare('UPDATE packages SET revoked_at = ? WHERE id = ?').run(now, packageId);
   // FR-17, NFR-12: the revocation goes in the same audit log as key releases.
-  db.prepare('INSERT INTO audit (at, package_id, actor_id, kind, detail_json) VALUES (?, ?, ?, ?, ?)').run(now, packageId, accountId, 'REVOKED', '{}');
+  writeAudit(db, packageId, accountId, 'REVOKED', {}, now);
   const recipients = db.prepare('SELECT recipient_id FROM package_recipients WHERE package_id = ?').all(packageId) as { recipient_id: string }[];
   return { notify: recipients.map((r) => r.recipient_id) };
 }
 
-/** POST /api/packages (token): 201 { id }, 409 for a reused id, 400 for anything malformed, 403 for someone else's name. */
-export const upload: Handler = async ({ req, res, db, accountId }) => {
+/**
+ * WBS 12.4, the update half: fold the sender's answer into the permit in force for one recipient and
+ * count it, so the permit reaches that recipient on their next fetch even if they were offline when it
+ * was pushed. `composePermit` is the function the device applies to a pushed answer. The server stores
+ * the permit; it never applies or evaluates it (invariant 6). Returns the answer's number, or null
+ * when the account is not a recipient.
+ */
+export function recordPermit(db: DatabaseSync, packageId: string, recipientId: string, permit: PermitResponse): number | null {
+  const row = db.prepare('SELECT permit_json, permit_seq FROM package_recipients WHERE package_id = ? AND recipient_id = ?')
+    .get(packageId, recipientId) as { permit_json: string | null; permit_seq: number } | undefined;
+  if (!row) return null;
+  const held = row.permit_json === null ? null : JSON.parse(row.permit_json) as PermitResponse;
+  const seq = Number(row.permit_seq) + 1;
+  db.prepare('UPDATE package_recipients SET permit_json = ?, permit_seq = ? WHERE package_id = ? AND recipient_id = ?')
+    .run(JSON.stringify(composePermit(held, permit)), seq, packageId, recipientId);
+  return seq;
+}
+
+/** POST /api/packages (token): 201 { id }, 409 for a reused id, 400 for anything malformed, 403 for someone else's name, 429 for a full inbox. */
+export const upload: Handler = async ({ req, res, db, push, accountId }) => {
   const pkg = await parsePackage(await readJson(req, MAX_PACKAGE_BYTES));
   // The sender written in the package must be the account that logged in.
   if (pkg.senderId !== accountId) throw new HttpError(403, 'senderId must be the logged-in account');
   const result = storePackage(db, pkg);
   if (result === 'duplicate') return json(res, 409, { error: 'a package with this id already exists' });
+  if (typeof result === 'object' && 'fullRecipients' in result) return json(res, 429, { error: 'recipient inbox full', full: result.fullRecipients });
   if (result !== 'stored') return json(res, 400, { error: 'unknown recipients', unknown: result.unknownRecipients });
+  // Control information only: the id. A device that hears it re-reads its inbox like any other client.
+  for (const recipientId of Object.keys(pkg.recipients)) push.pushTo(recipientId, { channel: 'recipient', packageId: pkg.id, arrived: true });
   json(res, 201, { id: pkg.id });
 };
 
-/** GET /api/inbox (token). */
+/** GET /api/inbox (token): summaries only; the package itself is GET /api/packages/:id. */
 export const inbox: Handler = ({ res, db, accountId }) => {
   json(res, 200, { packages: listInbox(db, accountId ?? '') });
 };
@@ -230,4 +291,34 @@ export const revoke: Handler = ({ res, db, push, params, accountId }) => {
   for (const recipientId of result.notify) push.pushTo(recipientId, { channel: 'recipient', packageId, revoked: true });
   res.writeHead(204, { 'cache-control': 'no-store' });
   res.end();
+};
+
+/**
+ * Patent (2): stores the recipient's running viewer total as max(old, new), so a replayed or stale
+ * report never lowers it, and returns the stored value. A rise is audited (FR-17); the server never
+ * compares the total with the restriction (invariant 6).
+ */
+export function recordViewerTotal(db: DatabaseSync, packageId: string, recipientId: string, total: number, now = Date.now()): number {
+  const before = db.prepare('SELECT viewer_total FROM package_recipients WHERE package_id = ? AND recipient_id = ?')
+    .get(packageId, recipientId) as { viewer_total: number };
+  const stored = Math.max(before.viewer_total, total);
+  if (stored === before.viewer_total) return stored;
+  db.prepare('UPDATE package_recipients SET viewer_total = MAX(viewer_total, ?) WHERE package_id = ? AND recipient_id = ?')
+    .run(total, packageId, recipientId);
+  writeAudit(db, packageId, recipientId, 'VIEWERS', { total: stored }, now);
+  return stored;
+}
+
+/** POST /api/packages/:id/viewers (token, named recipient only): 200 { total }, 409 once withdrawn. */
+export const reportViewers: Handler = async ({ req, res, db, params, accountId }) => {
+  const body = await readJson(req, 1024);
+  if (!isRecord(body) || Object.keys(body).length !== 1 || !Number.isSafeInteger(body['total']) || (body['total'] as number) < 0) {
+    throw bad('total must be a non-negative whole number');
+  }
+  const id = params['id'] ?? '';
+  const pkg = db.prepare('SELECT revoked_at FROM packages WHERE id = ?').get(id) as { revoked_at: number | null } | undefined;
+  if (!pkg) throw new HttpError(404, 'no such package');
+  if (!db.prepare('SELECT 1 FROM package_recipients WHERE package_id = ? AND recipient_id = ?').get(id, accountId)) throw new HttpError(403, 'not a recipient');
+  if (pkg.revoked_at !== null) throw new HttpError(409, 'package revoked');
+  json(res, 200, { total: recordViewerTotal(db, id, accountId ?? '', body['total'] as number) });
 };

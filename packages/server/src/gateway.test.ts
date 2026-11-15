@@ -138,8 +138,10 @@ test('FR-14: challenge, signed nonce and token open the gate to a protected rout
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { packages: [] });
   assert.equal(res.headers.get('cache-control'), 'no-store');
-  // A route whose task has not landed is also past the gate: 501, not 401.
-  assert.equal((await fetch(`${base}/api/audit`, { headers: { authorization: `Bearer ${token}` } })).status, 501);
+  // The audit read is past the gate too, and empty for an account with no history.
+  const audit = await fetch(`${base}/api/audit`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(audit.status, 200);
+  assert.deepEqual(await audit.json(), { records: [] });
 });
 
 test('FR-14: a signed nonce works once; replaying it is refused', async (t) => {
@@ -253,6 +255,8 @@ function findTestCertificate(): (TlsFiles & { ca: Buffer }) | null {
   const certFile = resolve(dir, 'dev.pem');
   const keyFile = resolve(dir, 'dev-key.pem');
   let caFile = process.env['GV_TEST_CA'];
+  // The repo's own CA is the one that signed dev.pem; mkcert in another shell may name a different root.
+  if (!caFile && existsSync(resolve(dir, 'rootCA.pem'))) caFile = resolve(dir, 'rootCA.pem');
   if (!caFile) {
     try {
       caFile = resolve(execFileSync('mkcert', ['-CAROOT']).toString().trim(), 'rootCA.pem');

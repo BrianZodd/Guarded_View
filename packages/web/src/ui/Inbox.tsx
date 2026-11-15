@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { describeRestriction, type PackageView } from '@guarded-view/core';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { describeRestriction, type PackageSummary } from '@guarded-view/core';
 import type { ApiClient } from '../api.ts';
+import { onReconnect } from './pushHub.ts';
 
 /**
  * The inbox (WBS 14.1, BLUEPRINT.md Stage 6): two lists, "Received" and "Sent". Received items open
@@ -16,41 +17,53 @@ interface InboxProps {
   lastSent?: string | null;
   onOpen(id: string): void;
   onCompose(): void;
+  /** Changes when the app wants the list re-read (the Inbox button pressed again, a package arrived). */
+  refresh?: number;
+  /** Called after a sent item was withdrawn, so the app can drop requests still open for it. */
+  onWithdrawn?(id: string): void;
 }
 
 /** The restrictions of a package as one plain sentence list, in the recipient's own words (FR-02). */
-export function restrictionSummary(pkg: PackageView): string {
+export function restrictionSummary(pkg: PackageSummary): string {
   return pkg.restrictions.restrictions.map(describeRestriction).join(' ');
 }
 
-export function Inbox({ api, self, lastSent = null, onOpen, onCompose }: InboxProps) {
-  const [items, setItems] = useState<PackageView[] | null>(null);
+export function Inbox({ api, self, lastSent = null, refresh = 0, onOpen, onCompose, onWithdrawn }: InboxProps) {
+  const [items, setItems] = useState<PackageSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The sent item whose "Withdraw" was pressed and is waiting for a second confirming press.
   const [confirming, setConfirming] = useState<string | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
 
-  // Load (or reload) the list; an answer that arrives after the screen closed is ignored.
+  // Newest read wins: answers that arrive out of order, or after the screen closed, are ignored.
+  const newest = useRef(0);
   const load = useCallback((live: () => boolean = () => true) => {
+    const mine = ++newest.current;
+    const current = () => live() && mine === newest.current;
     setError(null);
     api.inbox().then(
-      (list) => { if (live()) setItems(list); },
-      () => { if (live()) setError('The inbox could not be loaded. Check the connection and try again.'); },
+      (list) => { if (current()) setItems(list); },
+      () => { if (current()) setError('The inbox could not be loaded. Check the connection and try again.'); },
     );
   }, [api]);
 
   useEffect(() => {
     let open = true;
     load(() => open);
-    // A withdrawal pushed by a sender shows up at once, without waiting for a reload (FR-24).
+    // A withdrawal or a new package pushed by the server shows up at once, without a reload (FR-24, M4).
     const disconnect = api.connect((message) => {
-      if ('revoked' in message && open) load(() => open);
-    });
+      if (message.channel === 'recipient' && ('revoked' in message || 'arrived' in message) && open) load(() => open);
+    }, onReconnect(() => { if (open) load(() => open); }));
+    // Pushes are not replayed, so a page that was in the background reads again when it returns.
+    const onVisible = (): void => { if (open && document.visibilityState === 'visible') load(() => open); };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       open = false;
       disconnect();
+      document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [api, load]);
+    // `refresh` re-runs this effect, which reads the list again.
+  }, [api, load, refresh]);
 
   /** Second press of "Withdraw": revoke on the server, then reload so the badge appears. */
   async function withdraw(id: string): Promise<void> {
@@ -58,6 +71,7 @@ export function Inbox({ api, self, lastSent = null, onOpen, onCompose }: InboxPr
     setRevokeError(null);
     try {
       await api.revoke(id);
+      onWithdrawn?.(id);
       load();
     } catch {
       setRevokeError('It could not be withdrawn. Check the connection and try again.');

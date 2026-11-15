@@ -38,8 +38,9 @@ On logout dispose of the client and push subscription, clear pending requests, a
 ## Source requests → SS4 / backend transport
 
 `createSourceRequests(send)` accepts authenticated source messages through `receive(message)`.
-`list()` returns control-only pending requests; REFUSED notifications do not themselves authorize
-anything. `respond(packageId, viewerId, permit)` sends a chosen response and removes that request
+`list()` returns the pending requests, each with the situation summary and, under RECORD_SA with consent,
+its one frame when it arrived live (a request rebuilt after the sender was offline has neither). REFUSED
+notifications do not themselves authorize anything. `respond(packageId, viewerId, permit)` sends a chosen response and removes that request
 only after the transport succeeds. Errors preserve it for retry. `clear()` is required on account
 switch/logout. Lists are snapshots; the UI needs to refresh its view after receive/respond/clear.
 
@@ -98,6 +99,6 @@ responses and revocation. They do not establish real sensor accuracy, HTTPS devi
 physical-device persistence, or patent sign-off. The normal test command does not include these
 additional scripts; run the explicit Node command above as part of review.
 
-Control-only notifications remain as previously requested. The patent-summary/consented-frame
-requirements in other documents conflict with that scope; flag this to Brian and Dr. Kalva before
-patent alignment sign-off. No sensor data transmission was added here.
+Permit requests now carry the summary and, under RECORD_SA with consent, one frame (DECISIONS.md
+2026-11-14); REFUSED, DISPLAYED and CONCEALED stay control-only. That supersedes the control-only scope
+this change was written under; confirm it with Brian and Dr. Kalva before patent alignment sign-off.

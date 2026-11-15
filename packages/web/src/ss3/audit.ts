@@ -2,9 +2,10 @@ import type { AuditRecord, SourceEvent } from '@guarded-view/core';
 
 /**
  * The access decision log (FR-17, NFR-12). Every tick's decision is kept in memory for the
- * measurement screen; only the two state changes the sender cares about leave the device
- * (`DISPLAYED`, `CONCEALED`), never a per-tick record. `REFUSED` and `PERMIT_REQUEST` are the
- * hook's to send, because they carry the situational summary and this module never sees one.
+ * measurement screen; only the two state changes the sender cares about leave the device from here
+ * (`DISPLAYED`, `CONCEALED`), never a per-tick record, and never a summary or a frame. `REFUSED` and
+ * `PERMIT_REQUEST` are the hook's to send: only it holds the assessment the summary and the one
+ * RECORD_SA frame come from (invariant 4), so this ring and these records never see either.
  */
 
 /** Ring size. 500 ticks is a little under 17 minutes of viewing at TICK_MS. */

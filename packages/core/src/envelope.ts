@@ -1,3 +1,4 @@
+import type { PermitResponse } from './protocol.ts';
 import type { RestrictionSet } from './restrictions.ts';
 
 /**
@@ -39,7 +40,19 @@ export interface ProtectedPackage {
  * `viewerTotal` is the requesting recipient's persisted running viewer total (patent (2)); 0 before
  * their first view. The server stores it and never evaluates it.
  */
-export type PackageView = Omit<ProtectedPackage, 'recipients'> & { revoked: boolean; viewerTotal: number };
+export type PackageView = Omit<ProtectedPackage, 'recipients'> & {
+  revoked: boolean;
+  viewerTotal: number;
+  /**
+   * The sender's latest answer to this recipient's permit request (WBS 12.4, patent 734-750), kept so
+   * a device that was offline when it was pushed still applies it on its next open. Absent when the
+   * sender has not answered, and never present on another recipient's or the sender's own view.
+   * It is the permit in force after every answer (`composePermit`), not only the newest one.
+   */
+  permit?: PermitResponse;
+  /** How many answers `permit` includes; the device never applies a permit with a lower count than the one it holds. */
+  permitSeq?: number;
+};
 
 /** RFC 7517 JSON Web Key. Structurally compatible with the browser's and Node's JsonWebKey. */
 export interface Jwk {

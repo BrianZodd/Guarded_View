@@ -4,7 +4,7 @@ import { randomBytes, randomUUID, type webcrypto } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 import { WebSocket } from 'ws';
-import { restrictionDigest, toBase64Url, type PackageView, type ProtectedPackage, type RestrictionSet } from '@guarded-view/core';
+import { restrictionDigest, toBase64Url, type AuditEntry, type PackageView, type ProtectedPackage, type RestrictionSet } from '@guarded-view/core';
 import { openDatabase } from './db.ts';
 import { createGateway } from './gateway.ts';
 import { MAX_PACKAGE_BYTES, storePackage } from './packages.ts';
@@ -381,4 +381,96 @@ test('FR-24: only the sender can revoke (403), an unknown package is 404, and re
   assert.equal((await call(base, 'POST', `/api/packages/${pkg.id}/revoke`, sender)).status, 204);
   assert.equal((db.prepare('SELECT revoked_at FROM packages WHERE id = ?').get(pkg.id) as { revoked_at: number }).revoked_at, firstTime);
   assert.equal(countRows(db, 'audit'), 1);
+});
+
+// ---------- Stage 7: viewer totals and the audit read ----------
+
+test('FR-19, FR-17: a recipient’s viewer total only rises, is kept per recipient, and survives into the next read', async (t) => {
+  const { base, db } = await start(t);
+  const sender = await join(base, 'amaurys');
+  const brian = await join(base, 'brian');
+  const fergie = await join(base, 'fergie');
+  const pkg = await sealed('amaurys', ['brian', 'fergie']);
+  assert.equal((await call(base, 'POST', '/api/packages', sender, pkg)).status, 201);
+  const report = (token: string, total: unknown) => call(base, 'POST', `/api/packages/${pkg.id}/viewers`, token, { total });
+  const totalFor = async (token: string) => ((await (await call(base, 'GET', `/api/packages/${pkg.id}`, token)).json()) as PackageView).viewerTotal;
+
+  // A report of 2 then a stale 1 leaves 2; the answer is the stored total, not the one sent.
+  const first = await report(brian, 2);
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { total: 2 });
+  assert.deepEqual(await (await report(brian, 1)).json(), { total: 2 });
+  assert.equal(await totalFor(brian), 2);
+  // Per recipient: fergie's total is untouched, and so is the sender's view.
+  assert.equal(await totalFor(fergie), 0);
+  assert.equal(await totalFor(sender), 0);
+  // Only a rise is written to the audit log; the stale replay leaves no row.
+  const rows = db.prepare("SELECT actor_id, detail_json FROM audit WHERE kind = 'VIEWERS'").all() as { actor_id: string; detail_json: string }[];
+  assert.deepEqual(rows.map((r) => [r.actor_id, JSON.parse(r.detail_json)]), [['brian', { total: 2 }]]);
+});
+
+test('FR-15: only a named recipient may report viewers; the sender, an outsider, an unknown package and a revoked one are refused', async (t) => {
+  const { base, db } = await start(t);
+  const sender = await join(base, 'amaurys');
+  const brian = await join(base, 'brian');
+  const outsider = await join(base, 'christopher');
+  const pkg = await sealed('amaurys', ['brian']);
+  assert.equal((await call(base, 'POST', '/api/packages', sender, pkg)).status, 201);
+  const path = `/api/packages/${pkg.id}/viewers`;
+  const stored = () => (db.prepare('SELECT viewer_total FROM package_recipients WHERE recipient_id = ?').get('brian') as { viewer_total: number }).viewer_total;
+
+  assert.equal((await call(base, 'POST', path, sender, { total: 1 })).status, 403);
+  assert.equal((await call(base, 'POST', path, outsider, { total: 1 })).status, 403);
+  assert.equal((await call(base, 'POST', path, undefined, { total: 1 })).status, 401);
+  assert.equal((await call(base, 'POST', `/api/packages/${randomUUID()}/viewers`, brian, { total: 1 })).status, 404);
+  // Malformed totals and bodies are 400 and store nothing.
+  for (const body of [{ total: -1 }, { total: 1.5 }, { total: '2' }, { total: null }, {}, { total: 1, extra: true }, [1]]) {
+    assert.equal((await call(base, 'POST', path, brian, body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal(stored(), 0);
+
+  // Once withdrawn, even the named recipient cannot write.
+  assert.equal((await call(base, 'POST', `/api/packages/${pkg.id}/revoke`, sender)).status, 204);
+  assert.equal((await call(base, 'POST', path, brian, { total: 3 })).status, 409);
+  assert.equal(stored(), 0);
+});
+
+test('FR-17, NFR-12: the sender reads every row on their own packages, a recipient only their own actions, nobody else’s data', async (t) => {
+  const { base } = await start(t);
+  const sender = await join(base, 'amaurys');
+  const brian = await join(base, 'brian');
+  const fergie = await join(base, 'fergie');
+  const outsider = await join(base, 'christopher');
+  const mine = await sealed('amaurys', ['brian', 'fergie']);
+  const other = await sealed('christopher', ['amaurys']);
+  assert.equal((await call(base, 'POST', '/api/packages', sender, mine)).status, 201);
+  assert.equal((await call(base, 'POST', '/api/packages', outsider, other)).status, 201);
+
+  await call(base, 'POST', `/api/packages/${mine.id}/key`, brian);
+  await call(base, 'POST', `/api/packages/${mine.id}/key`, fergie);
+  await call(base, 'POST', `/api/packages/${mine.id}/events`, brian, { kind: 'REFUSED', at: 5, viewerId: 'brian', unmet: ['NUM_VIEWERS'] });
+  await call(base, 'POST', `/api/packages/${mine.id}/permit`, sender, { viewerId: 'brian', decision: 'DENY' });
+  // The outsider's own key attempt on a package it was not sent.
+  await call(base, 'POST', `/api/packages/${mine.id}/key`, outsider);
+  // A row on christopher's own package (the sender is no recipient, so refused), which amaurys, a recipient there, must not see.
+  await call(base, 'POST', `/api/packages/${other.id}/key`, outsider);
+
+  const read = async (token: string) => ((await (await call(base, 'GET', '/api/audit', token)).json()) as { records: AuditEntry[] }).records;
+  const summary = (rows: AuditEntry[]) => rows.map((r) => `${r.packageId === mine.id ? 'mine' : 'other'}:${r.actorId}:${r.kind}`);
+
+  // The sender sees all five rows on their package, oldest first.
+  const senderRows = await read(sender);
+  assert.deepEqual(summary(senderRows), [
+    'mine:brian:KEY_RELEASED', 'mine:fergie:KEY_RELEASED', 'mine:brian:REFUSED', 'mine:amaurys:PERMIT_RESPONSE', 'mine:christopher:KEY_REFUSED',
+  ]);
+  assert.deepEqual(senderRows.map((r) => r.seq), [...senderRows.map((r) => r.seq)].sort((a, b) => a - b));
+  assert.deepEqual(senderRows[3]?.detail, { viewerId: 'brian', decision: 'DENY' });
+  // Brian sees only what he did, not fergie's release or the sender's answer.
+  assert.deepEqual(summary(await read(brian)), ['mine:brian:KEY_RELEASED', 'mine:brian:REFUSED']);
+  assert.deepEqual(summary(await read(fergie)), ['mine:fergie:KEY_RELEASED']);
+  // The outsider sees their own two refused key requests and nothing of anyone else's.
+  assert.deepEqual(summary(await read(outsider)), ['mine:christopher:KEY_REFUSED', 'other:christopher:KEY_REFUSED']);
+  assert.equal((await call(base, 'GET', '/api/audit')).status, 401);
+  // No row carries a wrapped key.
+  assert.equal(JSON.stringify(senderRows).includes(Object.values(mine.recipients)[0] ?? 'x'), false);
 });
