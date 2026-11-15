@@ -14,7 +14,9 @@
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "check": "npm run typecheck && npm run test && npm run build",
-    "check-links": "remark --quiet --frail CLAUDE.md ROADMAP.md ARCHIVE.md DECISIONS.md AGENTS.md README.md"
+    "measure:size": "node scripts/measure-size.mjs",
+    "demo": "node scripts/demo.mjs",
+    "check-links": "remark --quiet --frail CLAUDE.md ROADMAP.md ARCHIVE.md DECISIONS.md AGENTS.md README.md DEMO.md"
   },
   "devDependencies": {
     "remark-cli": "^12.0.1",

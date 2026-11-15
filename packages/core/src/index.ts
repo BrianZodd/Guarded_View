@@ -90,3 +90,6 @@ export {
   toBase64Url,
 } from './crypto.ts';
 export type { EncryptedContent, DeviceKeys } from './crypto.ts';
+
+export { countAbove, observedOf, summarizeSamples, tallyTrials } from './measure.ts';
+export type { ConfusionTally, Expected, Observed, Rate, SampleSummary } from './measure.ts';
