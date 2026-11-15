@@ -199,6 +199,6 @@ describe('inbox (WBS 14.1)', () => {
 
   it('the summary lists every restriction in the recipient\'s words', () => {
     const p = { ...pkg('p', 'a', ['b'], 'T'), restrictions: { version: 1 as const, restrictions: [{ type: 'NUM_VIEWERS' as const, max: 1 }, { type: 'NO_EXT_DISPLAY' as const }] }, revoked: false, viewerTotal: 0 };
-    expect(restrictionSummary(p)).toBe('Only you may be in front of the screen. This cannot be shown on a second screen or projector.');
+    expect(restrictionSummary(p)).toBe('Only you may be in front of the screen. This opens only when the device’s own built-in screen is the only screen it can see. Phones cannot check this, so it stays hidden on them.');
   });
 });

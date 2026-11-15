@@ -21,6 +21,9 @@ let root: Root;
 
 beforeEach(() => {
   localStorage.clear();
+  // jsdom has no object URLs; the photo preview needs them.
+  URL.createObjectURL = () => 'blob:preview';
+  URL.revokeObjectURL = () => {};
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -61,6 +64,18 @@ function field(caption: string): HTMLInputElement | HTMLTextAreaElement {
   return input;
 }
 
+/** Picks `file` in step 1's file input, the way the file dialog would. */
+async function pickPhoto(file: File): Promise<void> {
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]');
+  if (!input) throw new Error('no file input');
+  Object.defineProperty(input, 'files', { value: [file], configurable: true });
+  await act(async () => {
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+const PHOTO = () => new File([new Uint8Array(2048)], 'plans.png', { type: 'image/png' });
+
 async function click(el: HTMLElement): Promise<void> {
   await act(async () => {
     el.click();
@@ -94,10 +109,9 @@ const linkChecked = () => !(container.textContent ?? '').includes("Checking each
 
 const currentStep = () => container.querySelector('[aria-current="step"]')?.textContent ?? '';
 
-/** Steps 1 and 2 with a typed message to the given recipients; leaves the flow on step 3. */
+/** Steps 1 and 2 with a photo to the given recipients; leaves the flow on step 3. */
 async function fillContentAndRecipients(recipients: string[]): Promise<void> {
-  await click(button('Message'));
-  await type(field('Message'), 'Meet at the lab at 5.');
+  await pickPhoto(PHOTO());
   await type(field('Title'), 'Plans');
   await click(button('Next'));
   await until(peopleLoaded);
@@ -113,11 +127,11 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
 
     expect(container.querySelectorAll('.steps li')).toHaveLength(4);
 
-    // Step 1: nothing picked, so Next is off until there is a message and a title.
+    // Step 1: nothing picked, so Next is off until there is a photo and a title.
     expect(currentStep()).toContain('Content');
     expect(button('Next').disabled).toBe(true);
-    await click(button('Message'));
-    await type(field('Message'), 'Meet at the lab at 5.');
+    const photo = PHOTO();
+    await pickPhoto(photo);
     await type(field('Title'), 'Plans');
     expect(button('Next').disabled).toBe(false);
     await click(button('Next'));
@@ -141,9 +155,9 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     expect(currentStep()).toContain('Review');
     const summary = container.querySelector('.summary')?.textContent ?? '';
     expect(summary).toContain('Plans');
-    expect(summary).toContain('Message, 21 characters');
+    expect(summary).toContain('Photo, 2 KB (plans.png)');
     expect(summary).toContain('Only you may be in front of the screen.');
-    expect(summary).toContain('Only brian may open this, and only alone.');
+    expect(summary).toContain('Only the signed-in account brian may open this, and only with exactly one face in view');
 
     // The Identity Linker (WBS 10.3) checks the names before Send switches on.
     await until(linkChecked);
@@ -153,7 +167,7 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     const { linked, ...chosen } = sent[0]!;
     expect(chosen).toEqual({
       title: 'Plans',
-      content: { kind: 'text', text: 'Meet at the lab at 5.' },
+      content: { kind: 'image', file: photo },
       recipients: ['brian'],
       restrictions: { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }, { type: 'ALLOW_PEOPLE', people: ['brian'] }] },
     });
@@ -170,7 +184,7 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     await click(button('Next'));
     expect(button('Send').disabled).toBe(true);
     expect(container.textContent).toContain('Sending is switched off here.');
-    expect(container.textContent).toContain('This cannot be shown on a second screen or projector.');
+    expect(container.textContent).toContain('This opens only when the device’s own built-in screen is the only screen it can see.');
   });
 
   it('FR-12: a recipient whose key cannot be used keeps Send off and says who (WBS 10.3)', async () => {
@@ -228,8 +242,7 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
   it('back keeps what was entered, and a failed account list says so instead of showing nobody', async () => {
     const api = { users: () => Promise.reject(new Error('offline')) };
     await render({ api, self: 'amaurys', onDone: () => {} });
-    await click(button('Message'));
-    await type(field('Message'), 'hi');
+    await pickPhoto(PHOTO());
     await type(field('Title'), 'Note');
     await click(button('Next'));
     expect(container.textContent).toContain('The list of people could not be loaded.');
@@ -246,5 +259,68 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     expect(contentReady({ kind: 'image', file: photo }, 'Title')).toBe(true);
     expect(titleFromFileName(photo.name)).toBe('beach.day');
     expect(describeContent({ kind: 'image', file: photo })).toBe('Photo, 2 KB (beach.day.jpg)');
+  });
+  it('FR-11, NFR-19: only photos Chrome can show are offered, so nothing is sent that the recipient cannot see', async () => {
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {} });
+    expect(() => button('Message')).toThrow();
+    expect(container.querySelector('textarea')).toBeNull();
+    const accept = container.querySelector<HTMLInputElement>('input[type="file"]')!.accept.split(',');
+    expect(accept).toEqual(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+
+    // A HEIC photo (what some phones save) does not display in Chrome's image element: refused in words.
+    await pickPhoto(new File([new Uint8Array(10)], 'img.heic', { type: 'image/heic' }));
+    expect(container.textContent).toContain('cannot be shown to the recipient');
+    await type(field('Title'), 'Plans');
+    expect(button('Next').disabled).toBe(true);
+
+    await pickPhoto(new File([new Uint8Array(10)], 'img.jpg', { type: 'image/jpeg' }));
+    expect(container.textContent).not.toContain('cannot be shown to the recipient');
+    expect(button('Next').disabled).toBe(false);
+  });
+
+  it('FR-10: a retried send hands over the same composition, and "already stored" on the retry counts as sent', async () => {
+    const seen: ComposeResult[] = [];
+    let done = 0;
+    const onSend = async (r: ComposeResult) => {
+      seen.push(r);
+      throw seen.length === 1 ? new ApiError(0, 'No answer from the server. Try again.') : new ApiError(409, 'This was already sent.');
+    };
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => { done++; }, onSend });
+    await fillContentAndRecipients(['brian']);
+    await click(button('Only them, alone'));
+    await click(button('Next'));
+    await until(linkChecked);
+    await click(button('Send'));
+    expect(container.textContent).toContain('No answer from the server.');
+    expect(done).toBe(0);
+    await click(button('Send'));
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toBe(seen[0]);
+    expect(done).toBe(1);
+  });
+
+  it('FR-10: a 409 on the first attempt is an ordinary refusal, not a success', async () => {
+    let done = 0;
+    const onSend = async () => { throw new ApiError(409, 'This was already sent.'); };
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => { done++; }, onSend });
+    await fillContentAndRecipients(['brian']);
+    await click(button('Only them, alone'));
+    await click(button('Next'));
+    await until(linkChecked);
+    await click(button('Send'));
+    expect(done).toBe(0);
+    expect(container.textContent).toContain('This was already sent.');
+  });
+
+  it('NFR-19: every checkbox and field in the compose steps is tied to its visible label', async () => {
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {} });
+    await fillContentAndRecipients(['brian', 'fergie']);
+    await click(checkbox('Only these people may open it'));
+    await click(checkbox('Limit how many people can look at once'));
+    for (const input of container.querySelectorAll('input')) {
+      const named = input.id !== '' && container.querySelector(`label[for="${input.id}"]`)?.textContent?.trim();
+      expect(named || input.getAttribute('aria-label'), `input ${input.type} has no name`).toBeTruthy();
+    }
+    expect(container.querySelectorAll('input[type="checkbox"]').length).toBeGreaterThan(3);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AccountEntry, RestrictionSet } from '@guarded-view/core';
 import { ApiError } from '../api.http.ts';
 import type { ApiClient } from '../api.ts';
@@ -85,16 +85,31 @@ export function Compose({ api, self, onDone, onSend }: ComposeProps) {
   // Whether the current step is complete enough to move on.
   const ready = [contentReady(content, title), recipients.length > 0, built.ok, true][step] ?? false;
 
+  // One result object per composition: it is the key the sender function seals under, so a retry
+  // carries the same package id. Any edit (or a fresh link check) makes a new composition.
+  const result = useMemo<ComposeResult | null>(
+    () => (content && built.ok && link?.ok ? { title: title.trim(), content, recipients, restrictions: built.set, linked: link.recipients } : null),
+    [content, built, link, title, recipients],
+  );
+  const attempted = useRef<ComposeResult | null>(null);
+
   /** Step 4's button: hand everything to the sender function, then leave the flow. */
   async function send() {
     // Nothing is handed on unless every name resolved (fail closed).
-    if (!onSend || !content || !built.ok || !link?.ok) return;
+    if (!onSend || !result) return;
+    const retry = attempted.current === result;
+    attempted.current = result;
     setSending(true);
     setSendError(null);
     try {
-      await onSend({ title: title.trim(), content, recipients, restrictions: built.set, linked: link.recipients });
+      await onSend(result);
       onDone();
     } catch (err) {
+      // The server refuses a reused id; on a retry of the same package that means the first try got through.
+      if (retry && err instanceof ApiError && err.status === 409) {
+        onDone();
+        return;
+      }
       // The Uploader's errors are already in plain words; anything else gets a general message.
       setSendError(err instanceof ApiError ? err.message : 'Sending failed. Nothing was sent; try again.');
       setSending(false);
