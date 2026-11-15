@@ -37,11 +37,13 @@ interface ComposeProps {
   onDone(): void;
   /** Seal and upload the package. Without it, Send stays switched off. */
   onSend?: (result: ComposeResult) => Promise<void>;
+  /** Called once the package is stored: after a send that went through, and after a retry the server answered "already stored". */
+  onSent?: (result: ComposeResult) => void;
 }
 
 export const STEP_NAMES = ['Content', 'Recipients', 'Restrictions', 'Review'] as const;
 
-export function Compose({ api, self, onDone, onSend }: ComposeProps) {
+export function Compose({ api, self, onDone, onSend, onSent }: ComposeProps) {
   const [step, setStep] = useState(0);
   const [content, setContent] = useState<ComposeContent | null>(null);
   const [title, setTitle] = useState('');
@@ -103,10 +105,12 @@ export function Compose({ api, self, onDone, onSend }: ComposeProps) {
     setSendError(null);
     try {
       await onSend(result);
+      onSent?.(result);
       onDone();
     } catch (err) {
       // The server refuses a reused id; on a retry of the same package that means the first try got through.
       if (retry && err instanceof ApiError && err.status === 409) {
+        onSent?.(result);
         onDone();
         return;
       }

@@ -1,4 +1,4 @@
-import { restrictionDigest, toBase64Url, type ProtectedPackage, type PushMessage, type RestrictionSet, type SourceEvent } from '@guarded-view/core';
+import { MAX_FRAME_BYTES, restrictionDigest, toBase64Url, type ProtectedPackage, type PushMessage, type RestrictionSet, type SaSummary, type SourceEvent } from '@guarded-view/core';
 import { ApiError } from './api.http.ts';
 import type { ApiClient } from './api.ts';
 
@@ -24,6 +24,20 @@ export interface ContractCase {
 
 const ALONE: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }] };
 const PAIR: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 2 }] };
+const WITH_SA: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }, { type: 'RECORD_SA' }] };
+const TIGHT: RestrictionSet = {
+  version: 1,
+  restrictions: [{ type: 'NUM_VIEWERS', max: 1 }, { type: 'ALLOWED_LOCATION', lat: 26.37, lon: -80.1, radiusM: 500 }, { type: 'NO_EXT_RECORDING' }],
+};
+const SUMMARY: SaSummary = { at: 9, faceCount: 2, topScore: 0.9 };
+
+/** A permit request as a recipient's device sends it: control fields plus the situation summary (patent 728). */
+const ask = (viewerId: string, at: number, extra: Record<string, unknown> = {}): SourceEvent =>
+  ({ kind: 'PERMIT_REQUEST', at, viewerId, unmet: ['NUM_VIEWERS'], summary: SUMMARY, ...extra }) as SourceEvent;
+
+/** A frame of `bytes` bytes that starts like a JPEG (FF D8 FF). */
+const jpeg = (bytes: number): string =>
+  toBase64Url(Uint8Array.from({ length: bytes }, (_, i) => (i === 0 ? 0xff : i === 1 ? 0xd8 : i === 2 ? 0xff : i % 251)));
 
 const random = (bytes: number) => toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
 
@@ -199,12 +213,12 @@ export const contractCases: ContractCase[] = [
       const fergieHears = await listen(fergie);
 
       await amaurys.respondPermit(pkg.id, 'brian', { decision: 'REMOVE', remove: ['NUM_VIEWERS'] });
-      same(await brianHears.next(), { channel: 'recipient', packageId: pkg.id, permit: { decision: 'REMOVE', remove: ['NUM_VIEWERS'] } }, 'brian push');
+      same(await brianHears.next(), { channel: 'recipient', packageId: pkg.id, permit: { decision: 'REMOVE', remove: ['NUM_VIEWERS'] }, seq: 1 }, 'brian push');
       await fergieHears.quiet();
 
-      // A later answer replaces the earlier one; each recipient reads only their own.
+      // A replacement is the permit in force whatever came before; each recipient reads only their own.
       await amaurys.respondPermit(pkg.id, 'brian', { decision: 'REPLACE', restrictions: PAIR });
-      same((await brianHears.next()).channel, 'recipient', 'replacement push');
+      same(await brianHears.next(), { channel: 'recipient', packageId: pkg.id, permit: { decision: 'REPLACE', restrictions: PAIR }, seq: 2 }, 'replacement push');
       same((await brian.getPackage(pkg.id)).permit, { decision: 'REPLACE', restrictions: PAIR }, 'brian stored permit');
       same((await fergie.getPackage(pkg.id)).permit, undefined, 'fergie stored permit');
       same((await amaurys.getPackage(pkg.id)).permit, undefined, 'sender stored permit');
@@ -337,9 +351,9 @@ export const contractCases: ContractCase[] = [
       await amaurys!.send(gone);
       same(await amaurys!.openRequests(), [], 'nothing asked yet');
 
-      await brian!.sendEvent(pkg.id, { kind: 'PERMIT_REQUEST', at: 11, viewerId: 'brian', unmet: ['NUM_VIEWERS'] });
-      await fergie!.sendEvent(pkg.id, { kind: 'PERMIT_REQUEST', at: 12, viewerId: 'fergie', unmet: ['NUM_VIEWERS'] });
-      await brian!.sendEvent(gone.id, { kind: 'PERMIT_REQUEST', at: 13, viewerId: 'brian', unmet: ['NUM_VIEWERS'] });
+      await brian!.sendEvent(pkg.id, ask('brian', 11));
+      await fergie!.sendEvent(pkg.id, ask('fergie', 12));
+      await brian!.sendEvent(gone.id, ask('brian', 13));
       // Another party flooding the log cannot push the requests out of reach.
       for (let i = 0; i < 40; i++) await christopher!.requestKey(pkg.id);
       const open = await amaurys!.openRequests();
@@ -351,8 +365,77 @@ export const contractCases: ContractCase[] = [
       await amaurys!.revoke(gone.id);
       await amaurys!.respondPermit(pkg.id, 'brian', { decision: 'DENY' });
       same((await amaurys!.openRequests()).map((r) => [r.packageId, r.viewerId]), [[pkg.id, 'fergie']], 'after an answer and a withdrawal');
-      await brian!.sendEvent(pkg.id, { kind: 'PERMIT_REQUEST', at: 20, viewerId: 'brian', unmet: ['NUM_VIEWERS'] });
+      await brian!.sendEvent(pkg.id, ask('brian', 20));
       same((await amaurys!.openRequests()).map((r) => [r.viewerId, r.at]).sort(), [['brian', 20], ['fergie', 12]], 'a newer request after the answer');
+    },
+  },
+  {
+    name: 'FR-25, patent 750: later answers build on earlier ones, and the push and the stored package carry the same count',
+    async run(h) {
+      const [amaurys, brian] = await Promise.all([h.client('amaurys'), h.client('brian')]);
+      const pkg = await seal('amaurys', ['brian']);
+      await amaurys.send(pkg);
+      const brianHears = await listen(brian);
+
+      await amaurys.respondPermit(pkg.id, 'brian', { decision: 'REPLACE', restrictions: TIGHT });
+      same(await brianHears.next(), { channel: 'recipient', packageId: pkg.id, permit: { decision: 'REPLACE', restrictions: TIGHT }, seq: 1 }, 'replace push');
+      // Removing one rule takes it out of the replacement; the location rule and max 1 stay.
+      await amaurys.respondPermit(pkg.id, 'brian', { decision: 'REMOVE', remove: ['NO_EXT_RECORDING'] });
+      same(await brianHears.next(), { channel: 'recipient', packageId: pkg.id, permit: { decision: 'REMOVE', remove: ['NO_EXT_RECORDING'] }, seq: 2 }, 'remove push');
+      const afterRemove = await brian.getPackage(pkg.id);
+      same([afterRemove.permit, afterRemove.permitSeq], [{ decision: 'REPLACE', restrictions: { version: 1, restrictions: TIGHT.restrictions.slice(0, 2) } }, 2], 'after remove');
+      // A denial never loosens what the sender tightened.
+      await amaurys.respondPermit(pkg.id, 'brian', { decision: 'DENY' });
+      same(await brianHears.next(), { channel: 'recipient', packageId: pkg.id, permit: { decision: 'DENY' }, seq: 3 }, 'deny push');
+      const afterDeny = await brian.getPackage(pkg.id);
+      same([afterDeny.permit, afterDeny.permitSeq], [afterRemove.permit, 3], 'after deny');
+      brianHears.stop();
+    },
+  },
+  {
+    name: 'FR-25, patent 728, invariant 4: a permit request carries its summary, a frame only where RECORD_SA is in force, and none of it is kept',
+    async run(h) {
+      const [amaurys, brian] = await Promise.all([h.client('amaurys'), h.client('brian')]);
+      const plain = await seal('amaurys', ['brian']);
+      const watched = await seal('amaurys', ['brian'], WITH_SA);
+      await amaurys.send(plain);
+      await amaurys.send(watched);
+      const senderHears = await listen(amaurys);
+      const refusal = 'The server refused this request.';
+
+      // The summary always travels, and reaches the sender as sent.
+      await brian.sendEvent(plain.id, ask('brian', 1));
+      same(await senderHears.next(), { channel: 'source', packageId: plain.id, event: ask('brian', 1) }, 'summary push');
+      // A request without one, or with a field beyond the summary's shape, is refused.
+      const { summary: _gone, ...bare } = ask('brian', 2) as Extract<SourceEvent, { kind: 'PERMIT_REQUEST' }>;
+      await refused(brian.sendEvent(plain.id, bare as unknown as SourceEvent), 400, refusal);
+      await refused(brian.sendEvent(plain.id, ask('brian', 2, { summary: { ...SUMMARY, boxes: [] } })), 400, refusal);
+      // Only a permit request may carry the situation.
+      await refused(brian.sendEvent(plain.id, { kind: 'REFUSED', at: 2, viewerId: 'brian', unmet: ['NUM_VIEWERS'], summary: SUMMARY } as unknown as SourceEvent), 400, refusal);
+
+      // A frame needs RECORD_SA on the package, is a small JPEG, and goes to the sender alone.
+      await refused(brian.sendEvent(plain.id, ask('brian', 3, { frameJpeg: jpeg(500) })), 400, refusal);
+      const frame = jpeg(2000);
+      await brian.sendEvent(watched.id, ask('brian', 4, { frameJpeg: frame }));
+      same(await senderHears.next(), { channel: 'source', packageId: watched.id, event: ask('brian', 4, { frameJpeg: frame }) }, 'frame push');
+      await refused(brian.sendEvent(watched.id, ask('brian', 5, { frameJpeg: jpeg(MAX_FRAME_BYTES + 1) })), 400, refusal);
+      await refused(brian.sendEvent(watched.id, ask('brian', 5, { frameJpeg: toBase64Url(new Uint8Array(500).fill(7)) })), 400, refusal);
+
+      // The sender's answers change what is in force: removing RECORD_SA closes the door, replacing the set to add it opens it.
+      await amaurys.respondPermit(watched.id, 'brian', { decision: 'REMOVE', remove: ['RECORD_SA'] });
+      await refused(brian.sendEvent(watched.id, ask('brian', 6, { frameJpeg: frame })), 400, refusal);
+      await amaurys.respondPermit(plain.id, 'brian', { decision: 'REPLACE', restrictions: WITH_SA });
+      await brian.sendEvent(plain.id, ask('brian', 7, { frameJpeg: frame }));
+
+      // Nothing of it is kept: the audit rows and the open requests are control information.
+      const rows = await amaurys.audit();
+      same(JSON.stringify(rows).includes(frame), false, 'frame in the audit');
+      same(JSON.stringify(rows).includes('faceCount'), false, 'summary in the audit');
+      same(rows.filter((r) => r.kind === 'PERMIT_REQUEST').every((r) => Object.keys(r.detail).sort().join() === 'at,kind,unmet,viewerId'), true, 'permit request detail');
+      const open = await amaurys.openRequests();
+      same(JSON.stringify(open).includes(frame) || JSON.stringify(open).includes('faceCount'), false, 'situation in open requests');
+      same(open.every((r) => Object.keys(r).sort().join() === 'at,packageId,unmet,viewerId'), true, 'open request fields');
+      senderHears.stop();
     },
   },
   {

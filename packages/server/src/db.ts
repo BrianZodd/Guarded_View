@@ -55,6 +55,7 @@ export function openDatabase(path = DEFAULT_DB_PATH): DatabaseSync {
       wrapped_key  TEXT NOT NULL,
       viewer_total INTEGER NOT NULL DEFAULT 0,
       permit_json  TEXT,
+      permit_seq   INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (package_id, recipient_id)
     );
 
@@ -71,6 +72,7 @@ export function openDatabase(path = DEFAULT_DB_PATH): DatabaseSync {
   `);
   ensureViewerTotal(db);
   ensurePermitColumn(db);
+  ensurePermitSeqColumn(db);
   // The inbox looks packages up by recipient, which the primary key (package first) cannot serve.
   db.exec('CREATE INDEX IF NOT EXISTS package_recipients_recipient ON package_recipients(recipient_id)');
   return db;
@@ -89,13 +91,24 @@ export function ensureViewerTotal(db: DatabaseSync): void {
 }
 
 /**
- * WBS 12.4: `permit_json` holds the sender's latest answer to this recipient's permit request (NULL
+ * WBS 12.4: `permit_json` holds the permit in force for this recipient after the sender's answers (NULL
  * until they answer). Files made before it existed gain the column here, the same way as viewer_total.
  */
 export function ensurePermitColumn(db: DatabaseSync): void {
   const columns = db.prepare('PRAGMA table_info(package_recipients)').all() as unknown as { name: string }[];
   if (!columns.some((c) => c.name === 'permit_json')) {
     db.exec('ALTER TABLE package_recipients ADD COLUMN permit_json TEXT');
+  }
+}
+
+/**
+ * `permit_seq` counts the answers folded into `permit_json` for this recipient, so a device can tell a
+ * newer permit from an older one. A permit stored before the count existed is answer zero.
+ */
+export function ensurePermitSeqColumn(db: DatabaseSync): void {
+  const columns = db.prepare('PRAGMA table_info(package_recipients)').all() as unknown as { name: string }[];
+  if (!columns.some((c) => c.name === 'permit_seq')) {
+    db.exec('ALTER TABLE package_recipients ADD COLUMN permit_seq INTEGER NOT NULL DEFAULT 0');
   }
 }
 

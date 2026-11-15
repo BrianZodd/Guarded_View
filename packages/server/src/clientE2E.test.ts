@@ -112,7 +112,7 @@ test('FR-15, FR-17, FR-24, FR-25, NFR-12: send, key release, refusal, permit and
   // 734-738: the sender's answer reaches that recipient only, and is kept for their next read.
   const permit: PermitResponse = { decision: 'REMOVE', remove: ['NUM_VIEWERS'] };
   await sender.api.respondPermit(pkg.id, 'brian', permit);
-  assert.deepEqual(await brianHears.next(), { channel: 'recipient', packageId: pkg.id, permit });
+  assert.deepEqual(await brianHears.next(), { channel: 'recipient', packageId: pkg.id, permit, seq: 1 });
   await outsiderHears.quiet();
   await senderHears.quiet();
   assert.deepEqual((await brian.api.getPackage(pkg.id)).permit, permit);

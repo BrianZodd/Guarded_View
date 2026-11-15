@@ -14,7 +14,10 @@ export interface SecureRendererProps {
   state: ViewerState;
   objectUrl: string | null;
   contentType: string;
-  /** When given, a hidden page or lost focus also conceals the session, dropping the plaintext. */
+  /**
+   * When given, a hidden page or lost focus conceals the session at once, dropping the plaintext. The
+   * session itself then refuses to release while the page is hidden or the window unfocused.
+   */
   send?: ViewerSession['send'];
   /** What the overlay shows. Refusal copy comes from the viewer screen (NFR-19 lives in describe.ts). */
   overlay?: ReactNode;
@@ -23,7 +26,7 @@ export interface SecureRendererProps {
 
 // nova: images only — text/* has no clean path from an object URL to the screen that keeps the
 // plaintext out of React state; open item in ROADMAP.md.
-const isRenderable = (contentType: string): boolean => contentType.startsWith('image/');
+export const isRenderable = (contentType: string): boolean => contentType.startsWith('image/');
 
 // A web page cannot block a screenshot; these only stop the casual save/copy paths (DECISIONS.md).
 const CONTENT_STYLE: CSSProperties = {
@@ -47,7 +50,8 @@ export function SecureRenderer({ state, objectUrl, contentType, send, overlay, a
 
   useEffect(() => {
     // A disallowing DECISION is the machine's existing way out of VISIBLE; it conceals through the
-    // hook's `transition`, which drops the plaintext (ordering contract 1).
+    // hook's `transition`, which drops the plaintext (ordering contract 1). The hook also withholds
+    // release and the DISPLAYED report until focus returns, so the overlay and the audit agree.
     const hide = (): void => {
       setPageHidden(true);
       if (stateRef.current === 'VISIBLE') {

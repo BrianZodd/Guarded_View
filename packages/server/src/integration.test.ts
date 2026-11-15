@@ -131,7 +131,7 @@ test('WBS 12.7, claim 1 step 4, FR-15, FR-25: refusal, permit request, sender an
   // 726 and 728: the recipient's device reports the refusal and asks; the sender's device is told at once.
   const at = Date.now();
   for (const kind of ['REFUSED', 'PERMIT_REQUEST'] as const) {
-    const event = { kind, at, viewerId: 'brian', unmet: ['NUM_VIEWERS'] };
+    const event = { kind, at, viewerId: 'brian', unmet: ['NUM_VIEWERS'], ...(kind === 'PERMIT_REQUEST' ? { summary: { at, faceCount: 2, topScore: 0.9 } } : {}) };
     const arrives = senderPush.next();
     assert.equal((await call(base, viewer, 'POST', `/api/packages/${id}/events`, event)).status, 202);
     assert.deepEqual(await arrives, { channel: 'source', packageId: id, event });
@@ -141,7 +141,7 @@ test('WBS 12.7, claim 1 step 4, FR-15, FR-25: refusal, permit request, sender an
   const permit: PermitResponse = { decision: 'REMOVE', remove: ['NUM_VIEWERS'] };
   const answered = viewerPush.next();
   assert.equal((await call(base, sender, 'POST', `/api/packages/${id}/permit`, { viewerId: 'brian', ...permit })).status, 202);
-  assert.deepEqual(await answered, { channel: 'recipient', packageId: id, permit });
+  assert.deepEqual(await answered, { channel: 'recipient', packageId: id, permit, seq: 1 });
 
   // FR-15: the key broker releases only the recipient's own wrapped copy; their private key opens it.
   const keyRes = await call(base, viewer, 'POST', `/api/packages/${id}/key`);

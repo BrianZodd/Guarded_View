@@ -77,7 +77,15 @@ export {
   summarize,
   tallyViewers,
 } from './evaluate.ts';
-export { effectiveRestrictions, isNewRefusal, reduceViewer } from './viewerMachine.ts';
+export {
+  applyAnswer,
+  composePermit,
+  effectiveRestrictions,
+  isNewRefusal,
+  reduceViewer,
+} from './viewerMachine.ts';
+export type { AnswerOutcome, PermitInForce } from './viewerMachine.ts';
+export { MAX_FRAME_BYTES, isFrameJpeg, parseSaSummary } from './saWire.ts';
 
 export {
   bindingAad,

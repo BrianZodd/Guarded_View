@@ -218,12 +218,21 @@ describe('protected viewer (WBS 14.1)', () => {
     expect(shownImage()).toBeNull();
   });
 
-  it('a message package stays concealed with a note, because the renderer shows photos only', async () => {
+  it('FR-21, FR-16: content the renderer cannot show says so, requests no key, decrypts nothing and reports nothing displayed', async () => {
     const id = await sendFrom('amaurys', ['brian'], ALONE, 'text/plain');
-    await open('brian', id, [1]);
-    await click(button('Start camera'));
-    await until(() => text().includes('Messages cannot be shown in this build yet'));
+    const log: string[] = [];
+    let started = 0;
+    await open('brian', id, [1], client('brian', log), async () => { started += 1; return new ScriptedAssessor([assessmentWithFaces(1)]); });
+    await until(() => text().includes('This kind of content cannot be shown in this app yet'));
+    expect(container.querySelector('.gv-secure')?.getAttribute('data-state')).toBe('CONCEALED');
     expect(shownImage()).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(log).toEqual([]);
+    expect(started).toBe(0);
+    expect([...container.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Close']);
+    // Nothing was sent to the sender either: no DISPLAYED, no refusal.
+    const audit = await server.as('amaurys').audit();
+    expect(audit.filter((r) => r.kind === 'DISPLAYED' || r.kind === 'KEY_RELEASED')).toEqual([]);
   });
 
   it('FR-22, NFR-22: under NO_EXT_DISPLAY the Start button itself asks for the screen list, and a refusal is said in plain words', async () => {
@@ -269,6 +278,142 @@ describe('protected viewer (WBS 14.1)', () => {
 
     await act(async () => { setUp(true); });
     await until(() => shownImage() !== null);
+  });
+
+  it('FR-24, NFR-22: while the push link is down what is open stays under the local checks, the screen says so, and a withdrawal lands when the link returns', async () => {
+    const id = await sendFrom('amaurys', ['brian']);
+    let setUp: (up: boolean) => void = () => {};
+    const base = client('brian');
+    const flaky: ViewerClient = {
+      ...base,
+      connect: (f, status) => {
+        let up = true;
+        const stop = base.connect((m) => { if (up) f(m); }, status);
+        setUp = (v) => { up = v; status?.(v); };
+        return stop;
+      },
+    };
+    await open('brian', id, [1], flaky);
+    await click(button('Start camera'));
+    await until(() => shownImage() !== null);
+
+    await act(async () => { setUp(false); });
+    await until(() => text().includes('Reconnecting to the server'));
+    expect(text()).toContain('keeps being checked on this device');
+    expect(text()).toContain('only takes effect once the connection is back');
+    expect(text()).not.toContain('nothing is shown until it arrives');
+    // The device cannot hear a withdrawal now, so the photo is still under its own checks.
+    await act(async () => { await server.as('amaurys').revoke(id); });
+    expect(shownImage()).not.toBeNull();
+
+    await act(async () => { setUp(true); });
+    await until(() => shownImage() === null);
+    expect(text()).toContain('The sender withdrew this.');
+  });
+
+  it('FR-25, patent 750: the sender’s later answers build on earlier ones on the device, so a removal does not bring back what the sender relaxed', async () => {
+    const set: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 3 }] };
+    const id = await sendFrom('amaurys', ['brian'], set);
+    let assessments = 0;
+    const faces = new ScriptedAssessor([assessmentWithFaces(2)]);
+    const counting: Assessor = { assess: (req) => { assessments += 1; return faces.assess(req); }, stop: () => faces.stop() };
+    await open('brian', id, [2], client('brian'), async () => counting);
+    await click(button('Start camera'));
+    await until(() => shownImage() !== null);
+
+    // The sender tightens to one viewer plus the no-second-screen rule: two faces conceal.
+    const tight: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }, { type: 'NO_EXT_DISPLAY' }] };
+    await act(async () => { await server.as('amaurys').respondPermit(id, 'brian', { decision: 'REPLACE', restrictions: tight }); });
+    await until(() => shownImage() === null);
+    // Then removes only the display rule. Max 1 stays, so two faces stay concealed.
+    const seen = assessments;
+    await act(async () => { await server.as('amaurys').respondPermit(id, 'brian', { decision: 'REMOVE', remove: ['NO_EXT_DISPLAY'] }); });
+    await until(() => assessments > seen);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(shownImage()).toBeNull();
+    expect(text()).toContain('Someone else can see the screen.');
+    // A reopen from the stored permit holds the same line.
+    expect((await server.as('brian').getPackage(id)).permit).toEqual({ decision: 'REPLACE', restrictions: { version: 1, restrictions: [tight.restrictions[0]] } });
+  });
+
+  it('FR-25: an older stored permit read on reconnect never lands over a newer one pushed meanwhile', async () => {
+    const set: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }] };
+    const id = await sendFrom('amaurys', ['brian'], set);
+    const base = client('brian');
+    let setUp: (up: boolean) => void = () => {};
+    let push: (m: Parameters<Parameters<ViewerClient['connect']>[0]>[0]) => void = () => {};
+    const late: Array<() => void> = [];
+    let reads = 0;
+    const racing: ViewerClient = {
+      ...base,
+      // The read a reconnect starts (the second) answers late, from the server as it was when asked.
+      getPackage: async (pid) => {
+        const view = await base.getPackage(pid);
+        if (++reads !== 2) return view;
+        return new Promise((resolve) => { late.push(() => resolve(view)); });
+      },
+      connect: (f, status) => {
+        push = f;
+        const stop = base.connect(() => {}, status);
+        setUp = (v) => status?.(v);
+        return stop;
+      },
+    };
+    await open('brian', id, [2], racing);
+    await click(button('Start camera'));
+    await until(() => text().includes('We asked the sender to unlock this.'));
+
+    // The sender answers once while the device is not listening (stored: REPLACE max 1, answer 1); the
+    // device comes back and starts a re-read that will answer late.
+    await act(async () => { await server.as('amaurys').respondPermit(id, 'brian', { decision: 'REPLACE', restrictions: set }); });
+    await act(async () => { setUp(false); });
+    await act(async () => { setUp(true); });
+    await until(() => late.length === 1);
+    // While that read is out the sender's next answer (2) arrives by push. The device missed answer 1, so it
+    // reads again and adopts the permit as of answer 2: nothing left to hold it back.
+    await act(async () => { await server.as('amaurys').respondPermit(id, 'brian', { decision: 'REMOVE', remove: ['NUM_VIEWERS'] }); });
+    await act(async () => { push({ channel: 'recipient', packageId: id, permit: { decision: 'REMOVE', remove: ['NUM_VIEWERS'] }, seq: 2 }); });
+    await until(() => shownImage() !== null);
+    // The held read now returns the permit as of answer 1 (max 1): it must not be applied over answer 2.
+    await act(async () => { late[0]!(); });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(shownImage()).not.toBeNull();
+  });
+
+  it('invariant 4: when the sender adds RECORD_SA the recipient is asked first, nothing is shown until they answer, and a refusal reads as theirs', async () => {
+    const id = await sendFrom('amaurys', ['brian']);
+    const withFrame: Assessor = {
+      assess: async (req) => ({ ...assessmentWithFaces(1), ...(req.keepFrame ? { frameJpeg: new Uint8Array([0xff, 0xd8, 0xff, 1]) } : {}) }),
+      stop: async () => {},
+    };
+    await open('brian', id, [1], client('brian'), async () => withFrame);
+    await click(button('Start camera'));
+    await until(() => shownImage() !== null);
+
+    const added: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }, { type: 'RECORD_SA' }] };
+    await act(async () => { await server.as('amaurys').respondPermit(id, 'brian', { decision: 'REPLACE', restrictions: added }); });
+    await until(() => text().includes('Allow that?'));
+    expect(shownImage()).toBeNull();
+    expect(text()).not.toContain('You declined');
+    // The sender is not asked to lift a rule the recipient has not been asked about.
+    expect((await server.as('amaurys').audit()).filter((r) => r.kind === 'REFUSED' || r.kind === 'PERMIT_REQUEST')).toEqual([]);
+
+    await click(button('Yes'));
+    await until(() => shownImage() !== null);
+    expect(text()).not.toContain('Allow that?');
+  });
+
+  it('invariant 4: declining the question the sender’s new RECORD_SA raises keeps the content hidden and says the recipient declined', async () => {
+    const id = await sendFrom('amaurys', ['brian']);
+    await open('brian', id, [1]);
+    await click(button('Start camera'));
+    await until(() => shownImage() !== null);
+    const added: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }, { type: 'RECORD_SA' }] };
+    await act(async () => { await server.as('amaurys').respondPermit(id, 'brian', { decision: 'REPLACE', restrictions: added }); });
+    await until(() => text().includes('Allow that?'));
+    await click(button('No'));
+    await until(() => text().includes('You declined to let the sender see your surroundings.'));
+    expect(shownImage()).toBeNull();
   });
 
   it('overlay wording: one line per unmet restriction, and the offline case', () => {

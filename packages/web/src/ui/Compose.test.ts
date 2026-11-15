@@ -299,6 +299,25 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     expect(done).toBe(1);
   });
 
+  it('FR-10: a send that succeeded, first time or as "already stored" on the retry, is reported as sent so the screen can say so', async () => {
+    const reported: string[] = [];
+    let attempts = 0;
+    const onSend = async () => {
+      attempts += 1;
+      if (attempts === 1) throw new ApiError(0, 'No answer from the server. Try again.');
+      if (attempts === 2) throw new ApiError(409, 'This was already sent.');
+    };
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {}, onSend, onSent: (r) => { reported.push(r.title); } });
+    await fillContentAndRecipients(['brian']);
+    await click(button('Only them, alone'));
+    await click(button('Next'));
+    await until(linkChecked);
+    await click(button('Send'));
+    expect(reported).toEqual([]);
+    await click(button('Send'));
+    expect(reported).toHaveLength(1);
+  });
+
   it('FR-10: a 409 on the first attempt is an ordinary refusal, not a success', async () => {
     let done = 0;
     const onSend = async () => { throw new ApiError(409, 'This was already sent.'); };

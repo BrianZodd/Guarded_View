@@ -189,6 +189,8 @@ function Shell({ api: rawApi, self, unwrap, onSignOut, renewing = false }: Shell
   useEffect(() => hub.open(), [hub]);
   // Pairs answered here, with when, so a rebuild that began earlier cannot bring a settled request back.
   const answered = useRef(new Map<string, number>());
+  // Re-reads the open requests on demand: when the Requests screen opens, or an answer is refused because the package is gone.
+  const reread = useRef<() => void>(() => {});
   useEffect(() => {
     let live = true;
     /** Rebuilds the open requests from the audit log: the server replays no push to a sender who was offline. */
@@ -199,6 +201,7 @@ function Shell({ api: rawApi, self, unwrap, onSignOut, renewing = false }: Shell
         () => {}, // a failed read leaves the list as it was; the next reconnect tries again
       );
     };
+    reread.current = rebuild;
     const stop = api.connect((message) => {
       if (message.channel === 'recipient' && 'arrived' in message) {
         setInboxTick((n) => n + 1);
@@ -215,8 +218,10 @@ function Shell({ api: rawApi, self, unwrap, onSignOut, renewing = false }: Shell
       if (up) rebuild();
     });
     rebuild();
-    return () => { live = false; stop(); sources.clear(); };
+    return () => { live = false; reread.current = () => {}; stop(); sources.clear(); };
   }, [api, sources, self]);
+  // Another tab or device may have answered or withdrawn while this one was looking elsewhere.
+  useEffect(() => { if (screen.name === 'requests') reread.current(); }, [screen.name]);
 
   const requests = sources.list().filter((r) => !withdrawn.has(r.packageId));
 
@@ -291,8 +296,8 @@ function Shell({ api: rawApi, self, unwrap, onSignOut, renewing = false }: Shell
           onSend={async (result) => {
             // WBS 10.4 seals on this device; the ApiClient only ever receives the sealed package.
             await api.send(await sealComposition(result, self));
-            setLastSent(`Sent “${result.title}” to ${result.recipients.join(', ')}.`);
           }}
+          onSent={(result) => setLastSent(`Sent “${result.title}” to ${result.recipients.join(', ')}.`)}
         />
       )}
       {screen.name === 'viewer' && renewing && (
@@ -310,7 +315,7 @@ function Shell({ api: rawApi, self, unwrap, onSignOut, renewing = false }: Shell
           onClose={() => setScreen({ name: 'inbox' })}
         />
       )}
-      {screen.name === 'requests' && <SenderPrompt api={api} self={self} requests={requests} respond={respond} onWithdrawn={markWithdrawn} />}
+      {screen.name === 'requests' && <SenderPrompt api={api} self={self} requests={requests} respond={respond} onWithdrawn={markWithdrawn} onGone={() => reread.current()} />}
       {screen.name === 'audit' && <Audit api={api} />}
     </>
   );

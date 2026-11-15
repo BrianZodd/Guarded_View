@@ -1,5 +1,5 @@
 import {
-  RESTRICTION_TYPES,
+  RESTRICTION_TYPES, composePermit, effectiveRestrictions, hasRestriction, isFrameJpeg, parseSaSummary,
   type AccountEntry, type AuditEntry, type AuditKind, type Jwk, type KeyRefusal, type PackageSummary, type PackageView,
   type PermitResponse, type ProtectedPackage, type PushMessage, type RestrictionType, type SourceEvent,
 } from '@guarded-view/core';
@@ -27,17 +27,25 @@ const AUDIT_COALESCE_MS = 60 * 1000;
 /** True when `key` is a property the object itself holds, so `toString` and `__proto__` are never members. */
 const has = (record: object, key: string): boolean => Object.hasOwn(record, key);
 
-/** The shape POST /api/packages/:id/events accepts: control fields only, nothing a sensor could add. */
+/**
+ * The shape POST /api/packages/:id/events accepts: control fields, and on a permit request the summary
+ * and maybe one frame (patent 728, invariant 4). Whether a frame is allowed for the package is checked
+ * against what the fake stores, in `sendEvent`.
+ */
 function validEvent(event: unknown): event is SourceEvent {
   if (typeof event !== 'object' || event === null || Array.isArray(event)) return false;
   const e = event as Record<string, unknown>;
-  if (Object.keys(e).some((k) => !['kind', 'at', 'viewerId', 'unmet'].includes(k))) return false;
+  if (Object.keys(e).some((k) => !['kind', 'at', 'viewerId', 'unmet', 'summary', 'frameJpeg'].includes(k))) return false;
   if (typeof e['viewerId'] !== 'string' || !Number.isSafeInteger(e['at']) || (e['at'] as number) < 0) return false;
-  if (e['kind'] === 'DISPLAYED') return e['unmet'] === undefined;
+  const situation = has(e, 'summary') || has(e, 'frameJpeg');
+  if (e['kind'] === 'DISPLAYED') return e['unmet'] === undefined && !situation;
   if (e['kind'] !== 'REFUSED' && e['kind'] !== 'PERMIT_REQUEST' && e['kind'] !== 'CONCEALED') return false;
   const unmet = e['unmet'];
-  return Array.isArray(unmet) && unmet.length <= RESTRICTION_TYPES.length && new Set(unmet).size === unmet.length
+  const controlOk = Array.isArray(unmet) && unmet.length <= RESTRICTION_TYPES.length && new Set(unmet).size === unmet.length
     && unmet.every((t) => (RESTRICTION_TYPES as readonly unknown[]).includes(t));
+  if (!controlOk) return false;
+  if (e['kind'] !== 'PERMIT_REQUEST') return !situation;
+  return parseSaSummary(e['summary']) !== null && (!has(e, 'frameJpeg') || isFrameJpeg(e['frameJpeg']));
 }
 
 const RSA_OAEP = { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' } as const;
@@ -77,8 +85,9 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
   const packages: ProtectedPackage[] = [];
   const revoked = new Set<string>();
   const viewerTotals = new Map<string, number>();
-  // The sender's latest answer per package and recipient, as the server's permit_json column (WBS 12.4).
-  const permits = new Map<string, PermitResponse>();
+  // The permit in force per package and recipient with the count of answers behind it: the server's
+  // permit_json and permit_seq columns (WBS 12.4).
+  const permits = new Map<string, { permit: PermitResponse; seq: number }>();
   // The server's audit table (FR-17, NFR-12).
   const auditLog: AuditEntry[] = [];
   // Open "sockets", per account, like the gateway's push channel (push.ts).
@@ -114,8 +123,11 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
   function toView(pkg: ProtectedPackage, reader: string): PackageView {
     const { recipients: _stripped, ...rest } = pkg;
     const view: PackageView = { ...rest, revoked: revoked.has(pkg.id), viewerTotal: viewerTotals.get(`${pkg.id}/${reader}`) ?? 0 };
-    const permit = permits.get(`${pkg.id}/${reader}`);
-    if (permit) view.permit = permit;
+    const held = permits.get(`${pkg.id}/${reader}`);
+    if (held) {
+      view.permit = held.permit;
+      view.permitSeq = held.seq;
+    }
     return view;
   }
 
@@ -194,7 +206,11 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
         const pkg = find('sendEvent', id);
         if (!has(pkg.recipients, me)) throw fail('sendEvent', 403);
         if (revoked.has(id)) throw fail('sendEvent', 409);
-        record(id, me, event.kind, { ...event });
+        // A frame is allowed only where RECORD_SA is in force for this recipient.
+        if (event.kind === 'PERMIT_REQUEST' && event.frameJpeg !== undefined
+          && !hasRestriction(effectiveRestrictions(pkg.restrictions, permits.get(`${id}/${me}`)?.permit ?? null), 'RECORD_SA')) throw fail('sendEvent', 400);
+        // The audit row is control information; the summary and the frame exist only in the live push.
+        record(id, me, event.kind, { kind: event.kind, at: event.at, viewerId: event.viewerId, ...(event.kind === 'DISPLAYED' ? {} : { unmet: event.unmet }) });
         pushTo(pkg.senderId, { channel: 'source', packageId: id, event });
       },
       async reportViewers(id, total) {
@@ -217,8 +233,10 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
         if (revoked.has(id)) throw fail('respondPermit', 409);
         if (!has(pkg.recipients, viewerId)) throw fail('respondPermit', 403);
         record(id, me, 'PERMIT_RESPONSE', { viewerId, ...permit });
-        permits.set(`${id}/${viewerId}`, permit);
-        pushTo(viewerId, { channel: 'recipient', packageId: id, permit });
+        const held = permits.get(`${id}/${viewerId}`);
+        const seq = (held?.seq ?? 0) + 1;
+        permits.set(`${id}/${viewerId}`, { permit: composePermit(held?.permit ?? null, permit), seq });
+        pushTo(viewerId, { channel: 'recipient', packageId: id, permit, seq });
       },
       async audit() {
         // The sender reads every row on their own packages; anyone reads the rows of their own actions (audit.ts).

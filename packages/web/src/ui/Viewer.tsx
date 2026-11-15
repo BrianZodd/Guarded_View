@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  describeUnmet, effectiveRestrictions, hasRestriction,
-  type AccessDecision, type Assessor, type PackageView, type PermitResponse, type ViewerState,
+  applyAnswer, describeUnmet, effectiveRestrictions, hasRestriction,
+  type AccessDecision, type Assessor, type PackageView, type PermitInForce, type PermitResponse, type ViewerState,
 } from '@guarded-view/core';
 import { ApiError } from '../api.http.ts';
 import type { ApiClient } from '../api.ts';
 import { requestScreenDetails } from '../ss2/display.ts';
-import { SecureRenderer } from '../ss3/SecureRenderer.tsx';
+import { SecureRenderer, isRenderable } from '../ss3/SecureRenderer.tsx';
 import { useViewerSession } from '../ss3/useViewerSession.ts';
 import { onReconnect } from './pushHub.ts';
 
@@ -75,8 +75,19 @@ export function Viewer({ api, packageId, self, unwrap, startAssessor, onClose }:
       </div>
       {refusal && <section className="card"><p className="bad" role="alert">{refusal}</p></section>}
       {!refusal && !pkg && <section className="card"><p>Loading…</p></section>}
-      {pkg && !consent && <ConsentGate pkg={pkg} onAccept={setConsent} onDecline={onClose} />}
-      {pkg && consent && (
+      {/* nova: photos only — other kinds never reach the session, so no key is asked for and nothing is decrypted; upgrade with SS3's text path (ROADMAP open item). */}
+      {pkg && !isRenderable(pkg.contentType) && (
+        <section className="card">
+          <SecureRenderer
+            state="CONCEALED"
+            objectUrl={null}
+            contentType={pkg.contentType}
+            overlay={<p>This kind of content cannot be shown in this app yet. Only photos can.</p>}
+          />
+        </section>
+      )}
+      {pkg && isRenderable(pkg.contentType) && !consent && <ConsentGate pkg={pkg} onAccept={setConsent} onDecline={onClose} />}
+      {pkg && consent && isRenderable(pkg.contentType) && (
         <Session pkg={pkg} self={self} consent={consent} api={api} unwrap={unwrap} startAssessor={startAssessor} onClose={onClose} />
       )}
     </main>
@@ -141,16 +152,19 @@ function Session({ pkg, self, consent, api, unwrap, startAssessor, onClose }: Se
   const videoRef = useRef<HTMLVideoElement>(null);
   const [assessor, setAssessor] = useState<Assessor | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  // Start from the sender's stored answer, if any (WBS 12.4): one pushed while this device was offline still applies.
+  // Start from the permit in force the server stored (WBS 12.4): answers given while this device was offline still apply.
   const [permit, setPermit] = useState<PermitResponse | null>(pkg.permit ?? null);
+  // The same permit with the count of answers behind it; a pushed or re-read permit is applied only if it is newer.
+  const held = useRef<PermitInForce>({ permit: pkg.permit ?? null, seq: pkg.permitSeq ?? 0 });
   const [decision, setDecision] = useState<AccessDecision | null>(null);
   const [online, setOnline] = useState(() => navigator.onLine);
   // The push channel; while it is down an answer from the sender cannot arrive, so none is assumed.
   const [linked, setLinked] = useState(true);
-  const permitRef = useRef(permit);
-  permitRef.current = permit;
+  // The picture consent: asked at open under RECORD_SA, and again if the sender's answer first brings RECORD_SA in.
+  const [recordSa, setRecordSa] = useState(consent.recordSa);
+  const askRecordSa = hasRestriction(effectiveRestrictions(pkg.restrictions, permit), 'RECORD_SA') !== undefined && recordSa === undefined;
 
-  const session = useViewerSession(pkg, assessor, self, consent.recordSa, permit, api, unwrap, (d: AccessDecision, _s: ViewerState) => setDecision(d));
+  const session = useViewerSession(pkg, assessor, self, recordSa, permit, api, unwrap, (d: AccessDecision, _s: ViewerState) => setDecision(d));
   // The newest `send`, for the push listener below, which is set up once.
   const sendRef = useRef(session.send);
   sendRef.current = session.send;
@@ -171,29 +185,34 @@ function Session({ pkg, self, consent, api, unwrap, startAssessor, onClose }: Se
 
   // The sender's answers and withdrawals arrive over the push channel (patent 734-750, FR-24).
   useEffect(() => {
-    /** Applies one answer from the sender: a denial conceals, anything else changes the set in force. */
-    const apply = (answer: PermitResponse): void => {
-      if (answer.decision === 'DENY') {
-        sendRef.current({ kind: 'PERMIT_DENIED' });
-        return;
-      }
-      // REMOVE or REPLACE: the session evaluates the effective set from its next tick.
-      setPermit(answer);
-      sendRef.current({ kind: 'PERMIT_GRANTED', removed: answer.decision === 'REMOVE' ? answer.remove : [] });
-    };
     let live = true;
+    /** Puts a permit in force and tells the session what the sender decided: a denial conceals, anything else changes the set. */
+    const adopt = (next: PermitInForce, answer: PermitResponse | null): void => {
+      held.current = next;
+      setPermit(next.permit);
+      const said = answer ?? next.permit;
+      sendRef.current(said?.decision === 'DENY' ? { kind: 'PERMIT_DENIED' } : { kind: 'PERMIT_GRANTED', removed: said?.decision === 'REMOVE' ? said.remove : [] });
+    };
+    /** Applies one pushed answer on top of the permit held; one that skips a number means a push was missed, so read again. */
+    const apply = (answer: PermitResponse, seq: number): void => {
+      const outcome = applyAnswer(held.current, answer, seq);
+      if (outcome.kind === 'applied') adopt(outcome.inForce, answer);
+      else if (outcome.kind === 'gap') reread();
+    };
     // The server keeps the permit and revoked state but replays no push, so a return to connected re-reads them.
-    const resync = onReconnect(() => {
+    // What it returns is applied only if it is newer than what is held, so a slow read never undoes a later push.
+    const reread = (): void => {
       api.getPackage(pkg.id).then((view) => {
         if (!live) return;
         if (view.revoked) sendRef.current({ kind: 'REVOKED' });
-        else if (view.permit && view.permit.decision !== 'DENY' && JSON.stringify(view.permit) !== JSON.stringify(permitRef.current)) apply(view.permit);
+        else if (view.permit && (view.permitSeq ?? 0) > held.current.seq) adopt({ permit: view.permit, seq: view.permitSeq ?? 0 }, null);
       }, () => {});
-    });
+    };
+    const resync = onReconnect(reread);
     const stop = api.connect((message) => {
       if (message.channel !== 'recipient' || message.packageId !== pkg.id) return;
       if ('revoked' in message) sendRef.current({ kind: 'REVOKED' });
-      else if ('permit' in message) apply(message.permit);
+      else if ('permit' in message) apply(message.permit, message.seq);
     }, (up) => { setLinked(up); resync(up); });
     return () => { live = false; stop(); };
   }, [api, pkg.id]);
@@ -215,8 +234,7 @@ function Session({ pkg, self, consent, api, unwrap, startAssessor, onClose }: Se
     onClose();
   }
 
-  const lines = overlayLines(pkg, permit, session.state, decision, online, cameraError);
-  const showable = pkg.contentType.startsWith('image/');
+  const lines = overlayLines(pkg, permit, session.state, decision, online, cameraError, askRecordSa);
 
   return (
     <section className="card">
@@ -232,9 +250,21 @@ function Session({ pkg, self, consent, api, unwrap, startAssessor, onClose }: Se
         alt={pkg.title}
         overlay={<ul className="refusal">{lines.map((line) => <li key={line}>{line}</li>)}</ul>}
       />
-      {/* nova: SecureRenderer shows photos only; a text package stays concealed — upgrade with SS3's text path (ROADMAP open item). */}
-      {!showable && <p className="note">Messages cannot be shown in this build yet; photos can.</p>}
-      {!linked && <p className="note" role="status">Reconnecting to the server. An answer from the sender may be delayed, and nothing is shown until it arrives.</p>}
+      {askRecordSa && (
+        <fieldset className="checklist">
+          <legend>The sender now wants to see your surroundings if you ask them to unlock this. Allow that?</legend>
+          <div className="actions">
+            <button type="button" className="secondary" onClick={() => setRecordSa(false)}>No</button>
+            <button type="button" onClick={() => setRecordSa(true)}>Yes</button>
+          </div>
+        </fieldset>
+      )}
+      {/* Every check runs on this device, so what is open stays under them; only the sender's word has to come over the link. */}
+      {!linked && (
+        <p className="note" role="status">
+          Reconnecting to the server. What is open keeps being checked on this device, but a withdrawal or an answer from the sender only takes effect once the connection is back.
+        </p>
+      )}
       {consent.screenList === false && (
         <p className="note">Your browser did not share the list of screens, so this app cannot confirm that no second screen is connected. It may stay hidden for that reason.</p>
       )}
@@ -250,11 +280,12 @@ function Session({ pkg, self, consent, api, unwrap, startAssessor, onClose }: Se
 /** What the concealing overlay says for the current state, in the recipient's words (NFR-19). */
 export function overlayLines(
   pkg: PackageView, permit: PermitResponse | null, state: ViewerState, decision: AccessDecision | null,
-  online: boolean, cameraError: string | null,
+  online: boolean, cameraError: string | null, askingConsent = false,
 ): string[] {
   if (state === 'REVOKED') return ['The sender withdrew this.'];
   if (state === 'CLOSED') return ['Closed.'];
   if (cameraError) return [cameraError];
+  if (askingConsent) return ['The sender changed what this needs. Answer the question below to continue.'];
   if (!decision) return ['Checking your surroundings…'];
   const awaiting = state === 'AWAITING_SOURCE_PERMIT';
   if (decision.allow && state === 'VISIBLE') return ['Opening…'];

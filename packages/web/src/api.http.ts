@@ -1,5 +1,5 @@
 import {
-  RESTRICTION_TYPES, parseRestrictionSet,
+  RESTRICTION_TYPES, isFrameJpeg, parseRestrictionSet, parseSaSummary,
   type AccountEntry, type AuditEntry, type DeviceIdentity, type Jwk, type KeyRefusal, type OpenPermitRequest, type PackageSummary, type PackageView, type PermitResponse,
   type ProtectedPackage, type PushMessage, type RestrictionType, type SourceEvent,
 } from '@guarded-view/core';
@@ -106,14 +106,23 @@ function parsePermit(value: unknown): PermitResponse | null {
   return null;
 }
 
-/** A viewer event in the shape protocol.ts defines, or null. */
+/** A viewer event in the shape protocol.ts defines, or null. Only a permit request carries a summary, and maybe a frame. */
 function parseSourceEvent(value: unknown): SourceEvent | null {
   if (!isRecord(value) || typeof value['at'] !== 'number' || typeof value['viewerId'] !== 'string') return null;
   const { at, viewerId } = value;
   if (value['kind'] === 'DISPLAYED') return { kind: 'DISPLAYED', at, viewerId };
   const kind = value['kind'];
-  if ((kind === 'REFUSED' || kind === 'PERMIT_REQUEST' || kind === 'CONCEALED') && isRestrictionTypeList(value['unmet'])) {
-    return { kind, at, viewerId, unmet: value['unmet'] };
+  if (!isRestrictionTypeList(value['unmet'])) return null;
+  if (kind === 'REFUSED' || kind === 'CONCEALED') return { kind, at, viewerId, unmet: value['unmet'] };
+  if (kind === 'PERMIT_REQUEST') {
+    const summary = parseSaSummary(value['summary']);
+    if (!summary) return null;
+    const event: SourceEvent = { kind, at, viewerId, unmet: value['unmet'], summary };
+    if (value['frameJpeg'] !== undefined) {
+      if (!isFrameJpeg(value['frameJpeg'])) return null;
+      event.frameJpeg = value['frameJpeg'];
+    }
+    return event;
   }
   return null;
 }
@@ -130,7 +139,8 @@ function parsePush(value: unknown): PushMessage | null {
     if (value['revoked'] === true) return { channel: 'recipient', packageId, revoked: true };
     if (value['arrived'] === true) return { channel: 'recipient', packageId, arrived: true };
     const permit = parsePermit(value['permit']);
-    return permit ? { channel: 'recipient', packageId, permit } : null;
+    const seq = value['seq'];
+    return permit && typeof seq === 'number' && Number.isSafeInteger(seq) && seq >= 1 ? { channel: 'recipient', packageId, permit, seq } : null;
   }
   return null;
 }
@@ -153,8 +163,10 @@ function parseView(value: unknown, action: Action): PackageView {
   const view: PackageView = { id, senderId, createdAt, contentType, title, restrictions, restrictionDigest, iv, ciphertext, revoked, viewerTotal };
   if (value['permit'] !== undefined) {
     const permit = parsePermit(value['permit']);
-    if (!permit) throw unexpected(action);
+    const seq = value['permitSeq'];
+    if (!permit || typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) throw unexpected(action);
     view.permit = permit;
+    view.permitSeq = seq;
   }
   return view;
 }
@@ -229,9 +241,12 @@ export function createApiClient(base: string, fetchImpl: typeof fetch = fetch, o
     options.onSessionLost?.();
   }
 
+  /** True while a login is held and its token has not run out. */
+  const loginGood = (): boolean => session !== null && Date.now() < session.expiresAt;
+
   /** The token for the next call, or a signed-out error without touching the network. */
   function bearer(): string {
-    if (session && Date.now() < session.expiresAt) return `Bearer ${session.token}`;
+    if (session && loginGood()) return `Bearer ${session.token}`;
     signOut();
     throw new ApiError(401, failureMessage('users', 401, null));
   }
@@ -317,7 +332,10 @@ export function createApiClient(base: string, fetchImpl: typeof fetch = fetch, o
     const open = () => {
       if (stopped) return;
       // A WebSocket cannot send headers, so the token rides in the query string (protocol.ts).
-      if (!Socket || !session || Date.now() >= session.expiresAt) return halt();
+      if (!Socket) return halt();
+      // A login that ran out while the socket was down is a lost session, not a channel to stop quietly.
+      if (session && !loginGood()) return signOut();
+      if (!session) return halt();
       const url = new URL('/ws', origin);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       url.searchParams.set('token', session.token);
@@ -347,7 +365,8 @@ export function createApiClient(base: string, fetchImpl: typeof fetch = fetch, o
         // A dead socket delivers nothing: a permit can only arrive as a message, so a drop can never unlock content.
         report(false);
         if (stopped) return;
-        if (event.code === WS_UNAUTHORIZED) return signOut();
+        // The server refused the token, or this client's own clock says it has run out: either way the login is gone.
+        if (event.code === WS_UNAUTHORIZED || !loginGood()) return signOut();
         timer = setTimeout(open, delays[Math.min(attempt, delays.length - 1)]);
         attempt++;
       });
