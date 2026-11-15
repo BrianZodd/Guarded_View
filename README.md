@@ -1,10 +1,11 @@
 # Guarded View
 
 Privacy-preserving content sharing with situational-awareness access control. FAU senior design
-project P18, Group 4, Engineering Design 1 and 2 (EGN 4950C), 2026. Sponsored by Dr. Hari Kalva,
-FAU EECS. Implements U.S. Patent 11,055,437 B2.
+project P18, Engineering Design 2 (EGN 4952C), Fall 2026, Group 14 (Group 4 in Engineering Design 1).
+Sponsored by Dr. Hari Kalva, FAU EECS. Implements U.S. Patent 11,055,437 B2.
 
-The sender attaches viewing restrictions to a photo or document and encrypts it on their own device.
+The sender attaches viewing restrictions to a photo and encrypts it on their own device (photos only
+for now; text cannot be composed or shown).
 The recipient's device checks its own surroundings with its own camera and only decrypts while every
 restriction is satisfied, re-checking every two seconds for as long as the content is on screen. If a
 restriction is not met, the recipient can ask the sender to unlock it and the sender decides.
@@ -18,9 +19,11 @@ Christopher Naraysingh (content protection and key management).
 - [First-time setup](#first-time-setup)
 - [HTTPS for the phone](#https-for-the-phone)
 - [Running it](#running-it)
+- [Signing in and the demo modes](#signing-in-and-the-demo-modes)
 - [Layout](#layout)
 - [Collaborators and branches](#collaborators-and-branches)
 - [Where to read next](#where-to-read-next)
+- [Notification and gate integration](#notification-and-gate-integration)
 
 ## Requirements
 
@@ -82,12 +85,35 @@ Other commands:
 | Command | What |
 |---|---|
 | `npm run typecheck` | TypeScript across all three packages |
-| `npm test` | Vitest in `core`, `node:test` in `server` |
+| `npm test` | Vitest in `core` and `web`, `node:test` in `server` |
 | `npm run build` | production build of the web client into `packages/web/dist` |
 | `npm run check` | all three |
 | `npm run check-links` | dead-link check over the permanent docs |
 | `npm run demo` | build the web app and serve it with the API over HTTPS on the LAN (`DEMO.md`) |
 | `npm run measure:size` | NFR-17 line counts by package, with the rule printed |
+
+The server's TLS test runs only where a dev certificate exists, and needs the mkcert root CA to trust it:
+it looks for `GV_TEST_CA`, then `certs/rootCA.pem`, then the folder `mkcert -CAROOT` prints. `npm run certs`
+does not write `certs/rootCA.pem`. CI has no certificate and skips that one test.
+
+## Signing in and the demo modes
+
+The app talks to the real server by default. Sign-in is by device keys made and kept in the browser: type an
+account name and press **Create account** on first use; later visits sign in on their own. The keys
+live in that browser origin's own storage, so one browser profile holds one account per origin and two
+accounts need two devices, two browser profiles or two origins (the 2026-11-14 live check used two origins on
+one laptop). Browser storage is not a hardware keystore, and clearing site data loses the account's keys.
+
+| Address | What |
+|---|---|
+| `/` | the app, against the real server |
+| `/?demo=fake` | the app on an in-memory server with stand-in keys, under a banner saying so |
+| `/?demo=measure` | the on-device measurement screen (NFR-01, NFR-07, NFR-08, NFR-10) |
+| `/?setup` | the secure-context and camera check |
+| `/?demo=ss2`, `/?demo=ss3`, `/?demo=e2e` | the single-subsystem demos |
+
+The server keeps its database at `packages/server/data/guarded-view.sqlite`; set `GV_DB` to another file path
+for a scratch database. `DEMO.md` is the two-device script.
 
 ## Layout
 
@@ -96,17 +122,13 @@ packages/core/     platform-free TypeScript: restriction model, canonical serial
                    contracts between subsystems, crypto helpers, evaluation engine, state machine
 packages/web/      the client: React + Vite. Runs in Chrome on Android and on the desktop.
 packages/server/   the delivery service: Node http + ws + node:sqlite. Stores and routes, never decides.
-scripts/           dev.mjs, dev-certs.mjs, fetch-models.mjs
+scripts/           dev.mjs, dev-certs.mjs, fetch-models.mjs, demo.mjs, measure-size.mjs
 .github/workflows  CI on every push and pull request
 ```
 
 ## Collaborators and branches
 
-The repository is private. Brian invites collaborators with:
-
-```bash
-gh repo add-collaborator BrianZodd/guarded-view <github-username> --permission push
-```
+The repository is private (`BrianZodd/Guarded_View`). All four team members are collaborators already.
 
 Work happens on branches named `<owner>/<wbs>-<slug>` (for example `fergie/1.2.2-face-detector`).
 Open a pull request; once CI is green, merge it to `main` yourself, with no review wait. Commit
@@ -121,21 +143,14 @@ messages name the requirement they serve, for example `core: canonical restricti
 - `ROADMAP.md` — where the build stands right now.
 - `DEMO.md` — the two-device live demonstration script.
 
-
 ## Notification and gate integration
 
-The Task 7/8 branch adds authenticated `POST /api/packages/:id/events`, `/permit` and `/key`
-handlers on top of the backend-stores branch. Events contain only `kind`, `at`, `viewerId` and
-`unmet` (omit `unmet` for DISPLAYED). No sensor summary, frame, content or key is accepted.
-Permit bodies contain `viewerId` and one existing response shape: `{ decision: 'DENY' }`,
-`{ decision: 'REMOVE', remove: [...] }`, or `{ decision: 'REPLACE', restrictions: ... }`.
-Responses are live WebSocket pushes, with `{ delivered: number }` in the 202 response; zero means
-no live socket received it. Audit storage is not an offline delivery queue.
+The server's key, event and permit routes are `POST /api/packages/:id/key`, `/events` and `/permit`; the
+route table is `packages/server/src/routes.ts` and the permit rules are in `DECISIONS.md` (2026-11-14). A
+permit request carries the situation summary and, only under `RECORD_SA` with the recipient's consent, one
+small frame; the other events carry control fields only. The server relays the summary and the frame to the
+sender's live socket and stores neither; its audit row is control fields only.
 
-SS3 now calls the real SS1 gate with `release(originalPackage, currentDecision)`. Mount one viewer
-session per package and only one active viewer per device. The existing unwrap callback can call
-`unwrapContentKey(wrapped, devicePrivateKey)` from `web/src/ss1/unwrap.ts`; obtaining that private
-key from the future device keystore is still the caller's responsibility. Never persist content
-keys or plaintext. Conceal clears owned bytes and revokes URLs; disarm drops the key reference.
-Browser-managed memory cannot be guaranteed erased. See DECISIONS.md for the control-only scope
-change from the earlier sensor-summary plan.
+SS3 calls the real SS1 gate with `release(originalPackage, currentDecision)`, mounted one viewer session per
+package. Never persist content keys or plaintext. Conceal clears owned bytes and revokes URLs; disarm drops
+the key reference. Browser-managed memory cannot be guaranteed erased.
