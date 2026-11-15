@@ -23,7 +23,8 @@ export const DEFAULT_OBJECT_THRESHOLD = 0.5;
 export interface ViewerApi {
   requestKey(id: string): Promise<string | KeyRefusal>;
   sendEvent(id: string, event: SourceEvent): Promise<void>;
-  reportViewers(id: string, total: number): Promise<void>;
+  /** Resolves to the server's stored total for this recipient when it says (a second device may have raised it). */
+  reportViewers(id: string, total: number): Promise<number | void>;
 }
 
 export interface ViewerSession {
@@ -117,7 +118,15 @@ export function useViewerSession(
           reportedTotal.current = sent;
           // A failure rolls back only if no newer report superseded it; the local tally is never lowered.
           void api.reportViewers(pkg.id, sent).then(
-            () => { confirmedTotal.current = Math.max(confirmedTotal.current, sent); },
+            (stored) => {
+              confirmedTotal.current = Math.max(confirmedTotal.current, sent);
+              // Only ever raises the running total, so MAX_VIEWERS can only get stricter.
+              if (typeof stored === 'number' && Number.isSafeInteger(stored) && stored > tally.current.total) {
+                tally.current = { ...tally.current, total: stored };
+                reportedTotal.current = Math.max(reportedTotal.current, stored);
+                confirmedTotal.current = Math.max(confirmedTotal.current, stored);
+              }
+            },
             () => { if (reportedTotal.current === sent) reportedTotal.current = confirmedTotal.current; },
           );
         }

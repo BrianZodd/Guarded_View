@@ -213,13 +213,15 @@ export function recordPermit(db: DatabaseSync, packageId: string, recipientId: s
 }
 
 /** POST /api/packages (token): 201 { id }, 409 for a reused id, 400 for anything malformed, 403 for someone else's name. */
-export const upload: Handler = async ({ req, res, db, accountId }) => {
+export const upload: Handler = async ({ req, res, db, push, accountId }) => {
   const pkg = await parsePackage(await readJson(req, MAX_PACKAGE_BYTES));
   // The sender written in the package must be the account that logged in.
   if (pkg.senderId !== accountId) throw new HttpError(403, 'senderId must be the logged-in account');
   const result = storePackage(db, pkg);
   if (result === 'duplicate') return json(res, 409, { error: 'a package with this id already exists' });
   if (result !== 'stored') return json(res, 400, { error: 'unknown recipients', unknown: result.unknownRecipients });
+  // Control information only: the id. A device that hears it re-reads its inbox like any other client.
+  for (const recipientId of Object.keys(pkg.recipients)) push.pushTo(recipientId, { channel: 'recipient', packageId: pkg.id, arrived: true });
   json(res, 201, { id: pkg.id });
 };
 

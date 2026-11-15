@@ -77,7 +77,7 @@ export const requestKey: Handler = ({ res, db, params, accountId }) => {
   const recipient = db.prepare('SELECT wrapped_key FROM package_recipients WHERE package_id = ? AND recipient_id = ?').get(id, accountId);
   const reason = !pkg ? 'UNKNOWN_PACKAGE' : !recipient ? 'NOT_RECIPIENT' : pkg.revoked_at !== null ? 'REVOKED' : null;
   db.prepare('INSERT INTO audit (at, package_id, actor_id, kind, detail_json) VALUES (?, ?, ?, ?, ?)')
-    .run(Date.now(), id, accountId, reason ? 'KEY_REFUSED' : 'KEY_RELEASED', JSON.stringify({ reason }));
+    .run(Date.now(), id, accountId, reason ? 'KEY_REFUSED' : 'KEY_RELEASED', JSON.stringify(reason ? { reason } : {}));
   if (reason) return json(res, 403, { refused: true, reason });
   json(res, 200, { wrappedKey: recipient!.wrapped_key });
 };

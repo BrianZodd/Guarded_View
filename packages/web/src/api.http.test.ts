@@ -247,7 +247,7 @@ describe('the real client (Stage 8)', () => {
     await api.getPackage(PKG.id);
     await api.revoke(PKG.id);
     await api.sendEvent(PKG.id, { kind: 'REFUSED', at: 5, viewerId: 'brian', unmet: ['NUM_VIEWERS'] });
-    await api.reportViewers(PKG.id, 3);
+    expect(await api.reportViewers(PKG.id, 3)).toBe(3);
     await api.respondPermit(PKG.id, 'brian', { decision: 'REMOVE', remove: ['NUM_VIEWERS'] });
     await api.audit();
     const calls = sent.slice(2).map((s) => [s.init.method, s.url.replace(BASE, ''), s.init.body === undefined ? undefined : JSON.parse(String(s.init.body))]);
@@ -316,6 +316,8 @@ describe('the real client (Stage 8)', () => {
 
     socket.emit({ channel: 'recipient', packageId: 'p', revoked: true });
     socket.emit({ channel: 'recipient', packageId: 'p', permit: { decision: 'DENY' } });
+    socket.emit({ channel: 'recipient', packageId: 'p', arrived: true });
+    socket.emit({ channel: 'recipient', packageId: 'p', arrived: false });
     socket.emit({ channel: 'source', packageId: 'p', event: { kind: 'CONCEALED', at: 3, viewerId: 'brian', unmet: ['NUM_VIEWERS'] } });
     // Junk, an unknown channel, a permit with an invalid type, an event without its unmet set: all dropped.
     socket.emit('not json');
@@ -325,6 +327,7 @@ describe('the real client (Stage 8)', () => {
     expect(heard).toEqual([
       { channel: 'recipient', packageId: 'p', revoked: true },
       { channel: 'recipient', packageId: 'p', permit: { decision: 'DENY' } },
+      { channel: 'recipient', packageId: 'p', arrived: true },
       { channel: 'source', packageId: 'p', event: { kind: 'CONCEALED', at: 3, viewerId: 'brian', unmet: ['NUM_VIEWERS'] } },
     ]);
   });
@@ -394,6 +397,24 @@ describe('the real client (Stage 8)', () => {
     await failure(api.inbox());
     expect(status).toEqual([true, false]);
     expect(FakeSocket.all[0]!.closed).toBe(true);
+  });
+
+  it('FR-19: reportViewers returns the stored total, and a total that is not a count is a failure', async () => {
+    const { api } = await signedIn([{ status: 200, body: { total: 5 } }, { status: 200, body: { total: -1 } }, { status: 200, body: { total: 'x' } }]);
+    expect(await api.reportViewers(PKG.id, 3)).toBe(5);
+    expect((await failure(api.reportViewers(PKG.id, 3))).status).toBe(502);
+    expect((await failure(api.reportViewers(PKG.id, 3))).status).toBe(502);
+  });
+
+  it('onSessionLost fires after a 401, after an expired token is noticed, and after a 4401 close', async () => {
+    let lost = 0;
+    const { fetch } = scriptedFetch([...LOGIN_OK, { status: 401, body: { error: 'unauthorized' } }]);
+    const api = createApiClient(BASE, fetch, { webSocket: FakeSocket as unknown as typeof WebSocket, onSessionLost: () => { lost += 1; } });
+    await api.login('amaurys', sign);
+    await failure(api.inbox());
+    expect(lost).toBe(1);
+    await failure(api.inbox());
+    expect(lost).toBe(2);
   });
 
   it('FR-08: the client refuses a plain-HTTP server that is not this machine', () => {

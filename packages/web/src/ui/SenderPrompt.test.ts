@@ -111,9 +111,10 @@ describe('push hub', () => {
     const b = hub.client.connect(() => heard.push('b'));
     const close = hub.open();
     expect(opened).toBe(1);
+    // The send is announced to its recipient (arrived), then the withdrawal is: two messages, each heard by both subscribers.
     await server.as('amaurys').send(pkg);
     await server.as('amaurys').revoke('p1');
-    expect(heard).toEqual(['a:false', 'a:true', 'a', 'b']);
+    expect(heard).toEqual(['a:false', 'a:true', 'a', 'b', 'a', 'b']);
     a(); b(); close();
   });
 

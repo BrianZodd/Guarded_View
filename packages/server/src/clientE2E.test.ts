@@ -87,6 +87,10 @@ test('FR-15, FR-17, FR-24, FR-25, NFR-12: send, key release, refusal, permit and
     restrictions: ALONE, recipients: link.recipients,
   });
   await sender.api.send(pkg);
+  // M4: the stored package is announced to its recipient by id alone, and to no one else.
+  assert.deepEqual(await brianHears.next(), { channel: 'recipient', packageId: pkg.id, arrived: true });
+  await senderHears.quiet();
+  await outsiderHears.quiet();
   assert.deepEqual((await brian.api.inbox()).map((v) => v.id), [pkg.id]);
   assert.deepEqual(await outsider.api.inbox(), []);
 
