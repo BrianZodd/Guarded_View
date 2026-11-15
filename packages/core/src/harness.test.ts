@@ -3,7 +3,7 @@ import cases from './fixtures/situations.json' with { type: 'json' };
 import sequences from './fixtures/sequences.json' with { type: 'json' };
 import { evaluate, startTally, tallyViewers } from './evaluate.ts';
 import { effectiveRestrictions, isNewRefusal, reduceViewer } from './viewerMachine.ts';
-import { observedOf, tallyTrials } from './measure.ts';
+import { TICK_MS, observedOf, tallyTrials } from './measure.ts';
 import { parseRestrictionSet, type RestrictionSet, type RestrictionType } from './restrictions.ts';
 import type { SituationalAssessment } from './assessment.ts';
 import type { EvaluationContext, ViewerState } from './decision.ts';
@@ -26,6 +26,7 @@ interface Case {
   reasons: string[];
   viewerId?: string;
   thresholdGap?: string;
+  unauthorizedViewer?: boolean;
 }
 
 const { defaults } = cases;
@@ -63,11 +64,20 @@ describe('replay harness: labelled situations through the real engine', () => {
     }
   });
 
-  it('NFR-07, NFR-08: the replay tally counts the two documented threshold gaps and nothing else', () => {
-    const t = tallyTrials(allCases.map((c) => ({ expected: c.truth, observed: observedOf(decide(c)) })));
+  it('NFR-07, NFR-08: the replay counts the two documented threshold gaps; NFR-07 only over unauthorized-viewer cases', () => {
+    const t = tallyTrials(allCases.map((c) => ({
+      situation: c.situation, expected: c.truth, observed: observedOf(decide(c)),
+      ...(c.unauthorizedViewer === true ? { unauthorizedViewer: true } : {}),
+    })));
+    const viewerCases = allCases.filter((c) => c.unauthorizedViewer === true);
     expect(allCases.filter((c) => c.thresholdGap)).toHaveLength(2);
-    expect(t.falseAccept.numerator).toBe(1);
+    expect(allCases.filter((c) => c.truth === 'ALLOW' && c.unauthorizedViewer !== undefined)).toEqual([]);
+    expect(t.falseAccept).toMatchObject({ numerator: 1, denominator: viewerCases.length });
+    expect(viewerCases.length).toBeLessThan(allCases.filter((c) => c.truth === 'DENY').length);
     expect(t.falseReject.numerator).toBe(1);
+    // A refusal situation with no viewer present cannot be a false accept, and no row is diluted by another.
+    expect(t.bySituation.find((r) => r.situation === 'nobody')?.wrong).toMatchObject({ numerator: 0, denominator: 1 });
+    expect(t.bySituation.find((r) => r.situation === '2 people')?.wrong.numerator).toBe(1);
   });
 
   it('claim 9: phone-present cases are refused and phone-absent cases are allowed', () => {
@@ -162,7 +172,7 @@ describe('replay harness: scripted sequences through the engine and the viewer s
     const ticks = replay(byId('person-joins-then-leaves'));
     const lastRefused = ticks.map((t) => t.allow).lastIndexOf(false);
     expect(ticks[lastRefused + 1]?.state).toBe('VISIBLE');
-    // One tick is TICK_MS (2000); key release and render time are not in this harness.
-    expect(sequences.tickMs).toBeLessThanOrEqual(5000);
+    // Worst case the first satisfied assessment lands one tick after the situation clears; key release and render are not in this harness.
+    expect(TICK_MS).toBeLessThanOrEqual(5000);
   });
 });

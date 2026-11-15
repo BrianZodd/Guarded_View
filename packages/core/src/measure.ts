@@ -50,29 +50,91 @@ export interface Rate {
   percent: number | null;
 }
 
+export interface LabelledTrial {
+  situation: string;
+  expected: Expected;
+  observed: Observed;
+  /** True when the tick threw: no decision was reached, so the display was concealed. */
+  errored?: boolean;
+  /** A refusal-expected situation in which an unauthorized viewer is present, the only kind NFR-07 counts. */
+  unauthorizedViewer?: boolean;
+}
+
+export interface SituationTally {
+  situation: string;
+  expected: Expected;
+  /** Ticks that reached a decision. */
+  counts: Record<Observed, number>;
+  /** Ticks that threw, counted apart from `counts`. */
+  errored: number;
+  /**
+   * Expected ALLOW: the false-reject rate, over every tick including errored ones (a concealed legitimate
+   * viewer is a refusal). Expected DENY: the false-accept rate, over decided ticks only.
+   */
+  wrong: Rate;
+}
+
 export interface ConfusionTally {
-  counts: Record<Expected, Record<Observed, number>>;
-  /** Display granted where it should have been refused. NFR-07. */
+  bySituation: SituationTally[];
+  /** NFR-07: access granted ÷ decided ticks of the refusal-expected situations with an unauthorized viewer present. */
   falseAccept: Rate;
-  /** Display withheld in a legitimate situation; UNKNOWN counts, since it conceals. NFR-08. */
+  /** Situations the NFR-07 figure covers; nobody, phone and the other refusals are in `bySituation` only. */
+  falseAcceptSituations: string[];
+  /** NFR-08: display withheld ÷ every tick of the legitimate situations, errored ticks included. UNKNOWN counts. */
   falseReject: Rate;
+  /** Errored ticks inside `falseReject`. */
+  falseRejectErrored: number;
 }
 
 const rate = (numerator: number, denominator: number): Rate => ({
   numerator, denominator, percent: denominator === 0 ? null : (100 * numerator) / denominator,
 });
 
-export function tallyTrials(trials: ReadonlyArray<{ expected: Expected; observed: Observed }>): ConfusionTally {
-  const counts: ConfusionTally['counts'] = {
-    ALLOW: { ALLOW: 0, DENY: 0, UNKNOWN: 0 },
-    DENY: { ALLOW: 0, DENY: 0, UNKNOWN: 0 },
-  };
-  for (const t of trials) counts[t.expected][t.observed] += 1;
-  const deny = counts.DENY;
-  const allow = counts.ALLOW;
+const emptyCounts = (): Record<Observed, number> => ({ ALLOW: 0, DENY: 0, UNKNOWN: 0 });
+
+export function tallyTrials(trials: readonly LabelledTrial[]): ConfusionTally {
+  const rows = new Map<string, SituationTally>();
+  let faNum = 0;
+  let faDen = 0;
+  let frNum = 0;
+  let frDen = 0;
+  let frErrored = 0;
+  const faSituations = new Set<string>();
+  for (const t of trials) {
+    const key = `${t.expected}|${t.situation}`;
+    let row = rows.get(key);
+    if (!row) {
+      row = { situation: t.situation, expected: t.expected, counts: emptyCounts(), errored: 0, wrong: rate(0, 0) };
+      rows.set(key, row);
+    }
+    if (t.errored === true) row.errored += 1;
+    else row.counts[t.observed] += 1;
+    if (t.expected === 'ALLOW') {
+      frDen += 1;
+      if (t.errored === true || t.observed !== 'ALLOW') frNum += 1;
+      if (t.errored === true) frErrored += 1;
+    } else if (t.unauthorizedViewer === true) {
+      faSituations.add(t.situation);
+      if (t.errored !== true) {
+        faDen += 1;
+        if (t.observed === 'ALLOW') faNum += 1;
+      }
+    }
+  }
+  for (const row of rows.values()) {
+    const decided = row.counts.ALLOW + row.counts.DENY + row.counts.UNKNOWN;
+    row.wrong = row.expected === 'ALLOW'
+      ? rate(row.counts.DENY + row.counts.UNKNOWN + row.errored, decided + row.errored)
+      : rate(row.counts.ALLOW, decided);
+  }
   return {
-    counts,
-    falseAccept: rate(deny.ALLOW, deny.ALLOW + deny.DENY + deny.UNKNOWN),
-    falseReject: rate(allow.DENY + allow.UNKNOWN, allow.ALLOW + allow.DENY + allow.UNKNOWN),
+    bySituation: [...rows.values()],
+    falseAccept: rate(faNum, faDen),
+    falseAcceptSituations: [...faSituations],
+    falseReject: rate(frNum, frDen),
+    falseRejectErrored: frErrored,
   };
 }
+
+/** Decision cadence of the viewer hook: one assessment every TICK_MS (NFR-02, NFR-10). */
+export const TICK_MS = 2000;

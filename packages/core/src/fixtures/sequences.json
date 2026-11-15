@@ -1,7 +1,6 @@
 {
   "synthetic": true,
   "note": "Hand-written assessment sequences replayed through evaluate, tallyViewers and reduceViewer in the order the viewer hook calls them. Not measurements from a device.",
-  "tickMs": 2000,
   "sequences": [
     {
       "id": "person-joins-then-leaves",
