@@ -60,14 +60,17 @@ async function device(base: string, id: string): Promise<Device> {
 
 /** Logs `device` in with raw fetch (the recipient client is WBS 11.1) and returns its inbox. */
 async function inboxOf(base: string, device: Device): Promise<PackageView[]> {
+  // The inbox lists summaries; each package is then opened by id, as the app does.
   const { nonce } = await (await fetch(`${base}/api/auth/challenge/${device.id}`)).json() as { nonce: string };
   const signature = toBase64Url(new Uint8Array(await crypto.subtle.sign(ECDSA_SIGN, device.signing.privateKey, utf8.encode(nonce))));
   const verified = await fetch(`${base}/api/auth/verify`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: device.id, nonce, signature }),
   });
   const { token } = await verified.json() as { token: string };
-  const res = await fetch(`${base}/api/inbox`, { headers: { authorization: `Bearer ${token}` } });
-  return (await res.json() as { packages: PackageView[] }).packages;
+  const headers = { authorization: `Bearer ${token}` };
+  const res = await fetch(`${base}/api/inbox`, { headers });
+  const { packages } = await res.json() as { packages: { id: string }[] };
+  return Promise.all(packages.map(async (p) => await (await fetch(`${base}/api/packages/${p.id}`, { headers })).json() as PackageView));
 }
 
 test('M10, FR-08, FR-09, FR-12, FR-15: linked, sealed and uploaded on the sender, opened by each recipient and nobody else', async (t) => {

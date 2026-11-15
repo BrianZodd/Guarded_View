@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { PackageView, PermitResponse } from '@guarded-view/core';
+import type { PackageSummary, PermitResponse } from '@guarded-view/core';
 import { ApiError } from '../api.http.ts';
 import type { ApiClient } from '../api.ts';
 import type { SourceRequest } from '../ss1/sourceRequests.ts';
@@ -24,7 +24,7 @@ interface SenderPromptProps {
 }
 
 export function SenderPrompt({ api, self, requests, respond, onWithdrawn }: SenderPromptProps) {
-  const [packages, setPackages] = useState<Map<string, PackageView> | null>(null);
+  const [packages, setPackages] = useState<Map<string, PackageSummary> | null>(null);
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
@@ -60,7 +60,7 @@ interface CardProps {
   api: SenderPromptProps['api'];
   self: string;
   request: SourceRequest;
-  pkg: PackageView | null;
+  pkg: PackageSummary | null;
   respond: SenderPromptProps['respond'];
   onWithdrawn(packageId: string): void;
 }

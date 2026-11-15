@@ -122,6 +122,7 @@ export function createSessionKeeper(make: (onLost: () => void) => ApiClient, exp
     reportViewers: (id, total) => guard(() => inner.reportViewers(id, total)),
     respondPermit: (id, viewerId, permit) => guard(() => inner.respondPermit(id, viewerId, permit)),
     audit: () => guard(() => inner.audit()),
+    openRequests: () => guard(() => inner.openRequests()),
     connect(onMessage: (m: PushMessage) => void, onStatus) {
       let stopped = false;
       let close: (() => void) | null = null;

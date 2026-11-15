@@ -1,5 +1,5 @@
 import type {
-  AccountEntry, AuditEntry, DeviceIdentity, KeyRefusal, PackageView, PermitResponse, ProtectedPackage, PushMessage, SourceEvent,
+  AccountEntry, AuditEntry, DeviceIdentity, KeyRefusal, OpenPermitRequest, PackageSummary, PackageView, PermitResponse, ProtectedPackage, PushMessage, SourceEvent,
 } from '@guarded-view/core';
 
 /**
@@ -13,7 +13,7 @@ export interface ApiClient {
   login(id: string, sign: (nonce: string) => Promise<string>): Promise<void>; // GET challenge, POST verify, keep token
   users(): Promise<AccountEntry[]>;                                           // GET /api/users (ids + wrapping keys)
   send(pkg: ProtectedPackage): Promise<void>;                                 // POST /api/packages
-  inbox(): Promise<PackageView[]>;                                            // GET /api/inbox
+  inbox(): Promise<PackageSummary[]>;                                         // GET /api/inbox (summaries; no ciphertext)
   getPackage(id: string): Promise<PackageView>;                               // GET /api/packages/:id
   requestKey(id: string): Promise<string | KeyRefusal>;                       // POST /api/packages/:id/key
   revoke(id: string): Promise<void>;                                          // POST /api/packages/:id/revoke
@@ -21,6 +21,7 @@ export interface ApiClient {
   reportViewers(id: string, total: number): Promise<number>;                  // POST /api/packages/:id/viewers (the stored total)
   respondPermit(id: string, viewerId: string, permit: PermitResponse): Promise<void>; // POST /api/packages/:id/permit
   audit(): Promise<AuditEntry[]>;                                             // GET /api/audit
+  openRequests(): Promise<OpenPermitRequest[]>;                              // GET /api/requests (sender: unanswered permit requests)
   /**
    * WS /ws?token=. Returns the disconnect function. `onStatus(true)` follows the server's greeting and
    * `onStatus(false)` any loss; messages missed while down are not replayed, so a viewer that hears

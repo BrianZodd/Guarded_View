@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { describeRestriction, type PackageView } from '@guarded-view/core';
+import { describeRestriction, type PackageSummary } from '@guarded-view/core';
 import type { ApiClient } from '../api.ts';
 import { onReconnect } from './pushHub.ts';
 
@@ -24,12 +24,12 @@ interface InboxProps {
 }
 
 /** The restrictions of a package as one plain sentence list, in the recipient's own words (FR-02). */
-export function restrictionSummary(pkg: PackageView): string {
+export function restrictionSummary(pkg: PackageSummary): string {
   return pkg.restrictions.restrictions.map(describeRestriction).join(' ');
 }
 
 export function Inbox({ api, self, lastSent = null, refresh = 0, onOpen, onCompose, onWithdrawn }: InboxProps) {
-  const [items, setItems] = useState<PackageView[] | null>(null);
+  const [items, setItems] = useState<PackageSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The sent item whose "Withdraw" was pressed and is waiting for a second confirming press.
   const [confirming, setConfirming] = useState<string | null>(null);

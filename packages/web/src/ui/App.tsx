@@ -194,7 +194,7 @@ function Shell({ api: rawApi, self, unwrap, onSignOut, renewing = false }: Shell
     /** Rebuilds the open requests from the audit log: the server replays no push to a sender who was offline. */
     const rebuild = (): void => {
       const began = Date.now();
-      restoreRequests(api, self, sources, (p, v) => (answered.current.get(JSON.stringify([p, v])) ?? -1) >= began).then(
+      restoreRequests(api, sources, (p, v) => (answered.current.get(JSON.stringify([p, v])) ?? -1) >= began).then(
         () => { if (live) bump((n) => n + 1); },
         () => {}, // a failed read leaves the list as it was; the next reconnect tries again
       );

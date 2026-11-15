@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pruneAuth } from './auth.ts';
-import { openDatabase, pruneAudit } from './db.ts';
+import { DEFAULT_DB_PATH, openDatabase, pruneAudit } from './db.ts';
 import { createGateway, type TlsFiles } from './gateway.ts';
 
 /**
@@ -31,7 +31,7 @@ function loadCertificate(): TlsFiles {
   }
 }
 
-const db = openDatabase(process.env['GV_DB'] ?? 'data/guarded-view.sqlite');
+const db = openDatabase(process.env['GV_DB'] ?? DEFAULT_DB_PATH);
 
 // Housekeeping on start and every hour: 90-day audit retention (NFR-25) and expired logins.
 const pruned = pruneAudit(db);

@@ -3,7 +3,7 @@ import { sourceEvent, respondPermit, requestKey } from './notifications.ts';
 import { register, users } from './accounts.ts';
 import { issueChallenge, verifyAndIssueToken } from './auth.ts';
 import { getPackage, inbox, reportViewers, revoke, upload } from './packages.ts';
-import { readAudit } from './audit.ts';
+import { readAudit, readRequests } from './audit.ts';
 import { HttpError, json, readJson, type Handler, type Route } from './router.ts';
 
 /**
@@ -77,5 +77,6 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/packages/:id/events', access: 'token', handler: sourceEvent },
   { method: 'POST', path: '/api/packages/:id/viewers', access: 'token', handler: reportViewers },
   { method: 'POST', path: '/api/packages/:id/permit', access: 'token', handler: respondPermit },
+  { method: 'GET', path: '/api/requests', access: 'token', handler: readRequests },
   { method: 'GET', path: '/api/audit', access: 'token', handler: readAudit },
 ];

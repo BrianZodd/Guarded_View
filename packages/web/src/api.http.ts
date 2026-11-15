@@ -1,6 +1,6 @@
 import {
   RESTRICTION_TYPES, parseRestrictionSet,
-  type AccountEntry, type AuditEntry, type DeviceIdentity, type Jwk, type KeyRefusal, type PackageView, type PermitResponse,
+  type AccountEntry, type AuditEntry, type DeviceIdentity, type Jwk, type KeyRefusal, type OpenPermitRequest, type PackageSummary, type PackageView, type PermitResponse,
   type ProtectedPackage, type PushMessage, type RestrictionType, type SourceEvent,
 } from '@guarded-view/core';
 import type { ApiClient } from './api.ts';
@@ -20,7 +20,7 @@ export type SenderApi = Pick<ApiClient, 'register' | 'login' | 'users' | 'send'>
 /** What each call was doing, so an error can say what did or did not happen. */
 export type Action =
   | 'register' | 'login' | 'users' | 'send' | 'inbox' | 'getPackage' | 'requestKey'
-  | 'revoke' | 'sendEvent' | 'reportViewers' | 'respondPermit' | 'audit';
+  | 'revoke' | 'sendEvent' | 'reportViewers' | 'respondPermit' | 'audit' | 'openRequests';
 
 /** A failed call, with a message written for the person using the app. `status` 0 means no answer. */
 export class ApiError extends Error {
@@ -65,6 +65,11 @@ export function failureMessage(action: Action, status: number, body: unknown): s
   }
   if (status === 413) return `This is too big to send. Try a smaller photo or a shorter message.${nothingSent}`;
   if (status === 404) return 'This item does not exist.';
+  if (status === 429 && action === 'send') {
+    // storePackage names the recipients that hold the most it keeps for one account.
+    const who = isRecord(body) && Array.isArray(body['full']) ? body['full'].join(', ') : 'someone you chose';
+    return `${who} cannot take more right now, because their inbox is full. Nothing was sent.`;
+  }
   if (status === 400 && action === 'send' && isRecord(body) && Array.isArray(body['unknown'])) {
     // storePackage refuses names that are not accounts, and says which.
     return `The server does not know ${body['unknown'].join(', ')}.${nothingSent}`;
@@ -152,6 +157,30 @@ function parseView(value: unknown, action: Action): PackageView {
     view.permit = permit;
   }
   return view;
+}
+
+/** One inbox line as the server returns it (no ciphertext, no keys), checked field by field. */
+function parseSummary(value: unknown): PackageSummary {
+  if (!isRecord(value)) throw unexpected('inbox');
+  const { id, senderId, createdAt, contentType, title, restrictionDigest, revoked } = value;
+  if (typeof id !== 'string' || typeof senderId !== 'string' || typeof createdAt !== 'number' || typeof contentType !== 'string'
+    || typeof title !== 'string' || typeof restrictionDigest !== 'string' || typeof revoked !== 'boolean') {
+    throw unexpected('inbox');
+  }
+  try {
+    return { id, senderId, createdAt, contentType, title, restrictions: parseRestrictionSet(value['restrictions']), restrictionDigest, revoked };
+  } catch {
+    throw unexpected('inbox');
+  }
+}
+
+/** One open permit request, checked field by field. */
+function parseOpenRequest(value: unknown): OpenPermitRequest {
+  if (!isRecord(value) || typeof value['packageId'] !== 'string' || typeof value['viewerId'] !== 'string'
+    || typeof value['at'] !== 'number' || !Number.isSafeInteger(value['at']) || value['at'] < 0 || !isRestrictionTypeList(value['unmet'])) {
+    throw unexpected('openRequests');
+  }
+  return { packageId: value['packageId'], viewerId: value['viewerId'], at: value['at'], unmet: [...value['unmet']] };
 }
 
 /** One audit row, checked field by field. */
@@ -363,7 +392,7 @@ export function createApiClient(base: string, fetchImpl: typeof fetch = fetch, o
     async inbox() {
       const data = await call('inbox', 'GET', '/api/inbox');
       if (!isRecord(data) || !Array.isArray(data['packages'])) throw unexpected('inbox');
-      return data['packages'].map((entry: unknown) => parseView(entry, 'inbox'));
+      return data['packages'].map(parseSummary);
     },
 
     async getPackage(id) {
@@ -406,6 +435,12 @@ export function createApiClient(base: string, fetchImpl: typeof fetch = fetch, o
       const data = await call('audit', 'GET', '/api/audit');
       if (!isRecord(data) || !Array.isArray(data['records'])) throw unexpected('audit');
       return data['records'].map(parseAuditEntry);
+    },
+
+    async openRequests() {
+      const data = await call('openRequests', 'GET', '/api/requests');
+      if (!isRecord(data) || !Array.isArray(data['requests'])) throw unexpected('openRequests');
+      return data['requests'].map(parseOpenRequest);
     },
 
     connect,

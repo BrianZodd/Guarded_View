@@ -1,6 +1,6 @@
 import type { RestrictionSet, RestrictionType } from './restrictions.ts';
 import type { LocationAssessment } from './assessment.ts';
-import type { Jwk } from './envelope.ts';
+import type { Jwk, PackageView } from './envelope.ts';
 
 /**
  * Server API and WebSocket message shapes. The server stores and routes; it never decides
@@ -11,13 +11,14 @@ import type { Jwk } from './envelope.ts';
  *   POST /api/auth/verify         AuthVerifyRequest              -> { token, expiresAt }
  *   GET  /api/users                                              -> { users: { id, wrappingKey }[] }
  *   POST /api/packages            ProtectedPackage               -> 201 { id }  (each recipient's open devices are pushed `arrived`)
- *   GET  /api/inbox                                              -> { packages: PackageView[] }
+ *   GET  /api/inbox                                              -> { packages: PackageSummary[] }  (no ciphertext; open one with GET /api/packages/:id)
  *   GET  /api/packages/:id                                       -> PackageView
  *   POST /api/packages/:id/key                                   -> { wrappedKey } | 403 KeyRefusal
  *   POST /api/packages/:id/revoke  (sender only)                 -> 204
  *   POST /api/packages/:id/events  SourceEvent                   -> 202  (pushed to sender over WS)
  *   POST /api/packages/:id/viewers ViewerTotalReport (recipient)  -> 200 { total }  (stored as max(old, new); 409 once revoked)
  *   POST /api/packages/:id/permit  PermitResponse & { viewerId: string } (sender only)  -> 202  (pushed to recipient over WS)
+ *   GET  /api/requests             (sender: permit requests still waiting for an answer)  -> { requests: OpenPermitRequest[] }
  *   GET  /api/audit                (sender: all rows on own packages; anyone: own actions)  -> { records: AuditEntry[] }
  *   WS   /ws?token=...             server -> client PushMessage
  */
@@ -36,6 +37,23 @@ export interface AuthVerifyRequest {
 export interface AccountEntry {
   id: string;
   wrappingKey: Jwk;
+}
+
+/**
+ * One inbox line: what a list shows about a package, never its ciphertext, nonce or any key. The full
+ * `PackageView` comes from GET /api/packages/:id when the package is opened.
+ */
+export type PackageSummary = Pick<
+  PackageView,
+  'id' | 'senderId' | 'createdAt' | 'contentType' | 'title' | 'restrictions' | 'restrictionDigest' | 'revoked'
+>;
+
+/** A permit request the sender has not answered yet (patent 728 to 732); read from GET /api/requests. */
+export interface OpenPermitRequest {
+  packageId: string;
+  viewerId: string;
+  at: number;
+  unmet: RestrictionType[];
 }
 
 export type KeyRefusalReason = 'NOT_RECIPIENT' | 'REVOKED' | 'UNKNOWN_PACKAGE';

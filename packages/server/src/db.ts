@@ -1,13 +1,17 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+
+// Anchored to this file, so `npm run dev`, `npm run demo` and the tests agree on one database whatever the cwd.
+export const DEFAULT_DB_PATH = resolve(import.meta.dirname, '../data/guarded-view.sqlite');
 
 /**
  * One SQLite file, opened synchronously with Node's built-in driver. Tables are created on start so
  * a new team can run from source with no migration tooling (NFR-15). Content is stored only as
  * ciphertext (NFR-11); wrapped keys are released one entry at a time by the broker (FR-15).
  */
-export function openDatabase(path = 'data/guarded-view.sqlite'): DatabaseSync {
-  if (path !== ':memory:') mkdirSync('data', { recursive: true });
+export function openDatabase(path = DEFAULT_DB_PATH): DatabaseSync {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec(`
     PRAGMA journal_mode = WAL;
