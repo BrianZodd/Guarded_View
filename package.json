@@ -2,7 +2,7 @@
   "name": "guarded-view",
   "private": true,
   "version": "0.1.0",
-  "description": "P18 Guarded View: privacy-preserving content sharing with situational-awareness access control (US 11,055,437 B2). FAU EGN 4950C Group 4.",
+  "description": "P18 Guarded View: privacy-preserving content sharing with situational-awareness access control (US 11,055,437 B2). FAU EGN 4952C Group 14.",
   "type": "module",
   "engines": { "node": ">=24.0.0" },
   "workspaces": ["packages/core", "packages/web", "packages/server"],

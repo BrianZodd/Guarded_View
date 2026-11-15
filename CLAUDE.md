@@ -1,6 +1,6 @@
 # Guarded View — project memory
 
-Senior design project P18, FAU EGN 4950C Engineering Design 2, Fall 2026, Group 14 (Group 4 in ED1). Privacy-preserving
+Senior design project P18, FAU EGN 4952C Engineering Design 2, Fall 2026, Group 14 (Group 4 in ED1). Privacy-preserving
 content sharing with situational-awareness access control. Implements **U.S. Patent 11,055,437 B2**
 (Kalva, Kommireddy; assigned to FAU). Sponsor: Dr. Hari Kalva, FAU EECS.
 
@@ -135,9 +135,9 @@ in `decision.ts` implement both.
 | `DENY_PEOPLE` | (4), cl. 6 | **real, by account** | viewer's id ∉ list AND exactly one face |
 | `VIEW_TOGETHER` | (5), cl. 7 | **deferred** | needs face recognition; always UNSATISFIED; hidden in authoring UI |
 | `ALLOWED_LOCATION` | (6), cl. 8 | **real** | haversine with accuracy radius; edge = UNKNOWN |
-| `NO_EXT_RECORDING` | (7), cl. 9 | **real (engine); SS2 detector pending** | EfficientDet-Lite0 `cell phone` ≥ threshold = UNSATISFIED; no check = UNKNOWN |
-| `NO_EXT_DISPLAY` | (8), cl. 10 | **real on desktop** | one built-in screen and not extended; else UNKNOWN (Android, mirroring invisible) |
-| `RECORD_SA` | (9), cl. 11 | **real** | consent-gated; one frame kept for the permit request only |
+| `NO_EXT_RECORDING` | (7), cl. 9 | **real; phone verification pending** | EfficientDet-Lite0 (`ss2/objectDetector.ts`) `cell phone` ≥ threshold = UNSATISFIED; no check = UNKNOWN |
+| `NO_EXT_DISPLAY` | (8), cl. 10 | **real on desktop** | one built-in screen and not extended; else UNKNOWN (Android, mirroring invisible); desktop needs the window-management permission, asked at the consent step |
+| `RECORD_SA` | (9), cl. 11 | **real; not yet run with a real camera** | consent-gated; one frame kept on the device for the permit request only, which always carries the summary; the server relays it and stores nothing |
 
 Identity by account is patent-consistent: col. 5 l. 40 lists email address and numeric identifier
 alongside biometrics as ways to identify individuals.
@@ -174,5 +174,5 @@ alongside biometrics as ways to identify individuals.
 Six permanent docs at the root: `CLAUDE.md` (this, ≤16.5 KB), `ROADMAP.md` (current focus,
 milestones, handoff), `DECISIONS.md` (append-only why), `ARCHIVE.md` (retired detail), `AGENTS.md`
 (one line, routes other tools here), `README.md` (how to run). `TEST-RECORD.md` is the M5
-deliverable and stays. Temporary docs carry `⏳ TEMPORARY — DELETE WHEN:` headers: `FORGE.md`
+deliverable and stays; `DEMO.md` is the live demonstration script and stays. Temporary docs carry `⏳ TEMPORARY — DELETE WHEN:` headers: `FORGE.md`
 (the design spec) and `BLUEPRINT.md` (the staged plan). `npm run check-links` fails on dead links.
