@@ -1,0 +1,948 @@
+{
+  "synthetic": true,
+  "note": "Hand-written assessment sequences replayed through evaluate, tallyViewers and reduceViewer in the order the viewer hook calls them. Not measurements from a device.",
+  "tickMs": 2000,
+  "sequences": [
+    {
+      "id": "person-joins-then-leaves",
+      "covers": "Fig. 4 steps 424-428: conceal on the tick that sees a second person, restore on the first tick that no longer does",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "initialViewerTotal": 0,
+      "steps": [
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "VISIBLE",
+          "expectAllow": true,
+          "expectRequestsPermit": false
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "VISIBLE",
+          "expectAllow": true,
+          "expectRequestsPermit": false
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "CONCEALED",
+          "expectAllow": false,
+          "expectRequestsPermit": true
+        },
+        {
+          "step": "requested"
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "AWAITING_SOURCE_PERMIT",
+          "expectAllow": false,
+          "expectRequestsPermit": false
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "VISIBLE",
+          "expectAllow": true,
+          "expectRequestsPermit": false
+        }
+      ]
+    },
+    {
+      "id": "lens-flicker-fails-closed",
+      "covers": "FR-21, NFR-09: an empty or unusable frame conceals, the next good frame restores",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "initialViewerTotal": 0,
+      "steps": [
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "VISIBLE",
+          "expectAllow": true,
+          "expectRequestsPermit": false
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "CONCEALED",
+          "expectAllow": false,
+          "expectRequestsPermit": true
+        },
+        {
+          "step": "requested"
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "stale",
+              "faces": [],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "AWAITING_SOURCE_PERMIT",
+          "expectAllow": false,
+          "expectRequestsPermit": false
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "VISIBLE",
+          "expectAllow": true,
+          "expectRequestsPermit": false
+        }
+      ]
+    },
+    {
+      "id": "sender-removes-restriction",
+      "covers": "claim 1 step 4 and 5(ii), Fig. 7B 736: the sender removes NUM_VIEWERS and display follows with two people present",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "initialViewerTotal": 0,
+      "steps": [
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "CONCEALED",
+          "expectAllow": false,
+          "expectRequestsPermit": true
+        },
+        {
+          "step": "requested"
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "AWAITING_SOURCE_PERMIT",
+          "expectAllow": false,
+          "expectRequestsPermit": false
+        },
+        {
+          "step": "permit",
+          "permit": {
+            "decision": "REMOVE",
+            "remove": [
+              "NUM_VIEWERS"
+            ]
+          },
+          "expectState": "CONCEALED"
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "VISIBLE",
+          "expectAllow": true,
+          "expectRequestsPermit": false
+        }
+      ]
+    },
+    {
+      "id": "sender-replaces-restriction",
+      "covers": "Fig. 7C 750: the sender replaces the set with NUM_VIEWERS 2",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "initialViewerTotal": 0,
+      "steps": [
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "CONCEALED",
+          "expectAllow": false,
+          "expectRequestsPermit": true
+        },
+        {
+          "step": "requested"
+        },
+        {
+          "step": "permit",
+          "permit": {
+            "decision": "REPLACE",
+            "restrictions": {
+              "version": 1,
+              "restrictions": [
+                {
+                  "type": "NUM_VIEWERS",
+                  "max": 2
+                }
+              ]
+            }
+          },
+          "expectState": "CONCEALED"
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "VISIBLE",
+          "expectAllow": true,
+          "expectRequestsPermit": false
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.7,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "CONCEALED",
+          "expectAllow": false,
+          "expectRequestsPermit": true
+        }
+      ]
+    },
+    {
+      "id": "sender-denies",
+      "covers": "Fig. 7B 744-746: a denial keeps everything, and the same refusal is not asked again",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "initialViewerTotal": 0,
+      "steps": [
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "CONCEALED",
+          "expectAllow": false,
+          "expectRequestsPermit": true
+        },
+        {
+          "step": "requested"
+        },
+        {
+          "step": "permit",
+          "permit": {
+            "decision": "DENY"
+          },
+          "expectState": "CONCEALED"
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "CONCEALED",
+          "expectAllow": false,
+          "expectRequestsPermit": false
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "CONCEALED",
+          "expectAllow": false,
+          "expectRequestsPermit": false
+        }
+      ]
+    },
+    {
+      "id": "sender-revokes",
+      "covers": "FR-24: after revocation no decision restores display",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "initialViewerTotal": 0,
+      "steps": [
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "VISIBLE",
+          "expectAllow": true,
+          "expectRequestsPermit": false
+        },
+        {
+          "step": "revoked"
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "REVOKED",
+          "expectAllow": true,
+          "expectRequestsPermit": false
+        }
+      ]
+    },
+    {
+      "id": "viewer-total-accumulates",
+      "covers": "patent restriction (2): people who view at different times add up, so the third distinct viewer is refused even though never more than two are in frame",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "MAX_VIEWERS",
+            "max": 2
+          }
+        ]
+      },
+      "initialViewerTotal": 1,
+      "steps": [
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "VISIBLE",
+          "expectAllow": true,
+          "expectRequestsPermit": false
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "VISIBLE",
+          "expectAllow": true,
+          "expectRequestsPermit": false
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "VISIBLE",
+          "expectAllow": true,
+          "expectRequestsPermit": false
+        },
+        {
+          "step": "assess",
+          "assessment": {
+            "at": 0,
+            "camera": {
+              "status": "ok",
+              "faces": [
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.1,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                },
+                {
+                  "score": 0.9,
+                  "box": {
+                    "x": 0.4,
+                    "y": 0.3,
+                    "w": 0.2,
+                    "h": 0.3
+                  }
+                }
+              ],
+              "frame": {
+                "width": 640,
+                "height": 480
+              },
+              "inferenceMs": 12
+            }
+          },
+          "expectState": "CONCEALED",
+          "expectAllow": false,
+          "expectRequestsPermit": true
+        }
+      ]
+    }
+  ]
+}

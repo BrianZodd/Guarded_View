@@ -86,6 +86,8 @@ Other commands:
 | `npm run build` | production build of the web client into `packages/web/dist` |
 | `npm run check` | all three |
 | `npm run check-links` | dead-link check over the permanent docs |
+| `npm run demo` | build the web app and serve it with the API over HTTPS on the LAN (`DEMO.md`) |
+| `npm run measure:size` | NFR-17 line counts by package, with the rule printed |
 
 ## Layout
 
@@ -117,6 +119,7 @@ messages name the requirement they serve, for example `core: canonical restricti
 - `BLUEPRINT.md` — the staged build plan with code, per subsystem owner.
 - `TEST-RECORD.md` — the M5 record: every requirement with its verification and result.
 - `ROADMAP.md` — where the build stands right now.
+- `DEMO.md` — the two-device live demonstration script.
 
 
 ## Notification and gate integration
