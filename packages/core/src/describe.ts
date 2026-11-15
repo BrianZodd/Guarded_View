@@ -12,11 +12,11 @@ export function describeRestriction(r: Restriction): string {
         ? 'Only you may be in front of the screen.'
         : `No more than ${r.max} people may be in front of the screen.`;
     case 'MAX_VIEWERS':
-      return `No more than ${r.max} people may see this in total while it is open.`;
+      return `No more than ${r.max} people may be seen in front of the screen in total, counted across all the times each recipient opens this.`;
     case 'ALLOW_PEOPLE':
-      return `Only ${listPeople(r.people)} may open this, and only alone.`;
+      return `Only the signed-in ${accounts(r.people)} may open this, and only with exactly one face in view (faces are counted, not recognised).`;
     case 'DENY_PEOPLE':
-      return `${listPeople(r.people)} must not be able to see this.`;
+      return `The signed-in ${accounts(r.people)} may not open this, and nobody else may open it without exactly one face in view (faces are counted, not recognised).`;
     case 'VIEW_TOGETHER':
       return `${listPeople(r.people)} must all be present together.`;
     case 'ALLOWED_LOCATION':
@@ -24,7 +24,7 @@ export function describeRestriction(r: Restriction): string {
     case 'NO_EXT_RECORDING':
       return 'No other phone may be in view of the camera while this is open.';
     case 'NO_EXT_DISPLAY':
-      return 'This cannot be shown on a second screen or projector.';
+      return 'This opens only when the device’s own built-in screen is the only screen it can see. Phones cannot check this, so it stays hidden on them.';
     case 'RECORD_SA':
       return 'A picture of your surroundings may be kept and shown to the sender if you ask them to unlock it.';
   }
@@ -79,6 +79,11 @@ function listPeople(people: string[]): string {
   if (people.length === 1) return people[0] ?? '';
   if (people.length === 2) return `${people[0]} and ${people[1]}`;
   return `${people.slice(0, -1).join(', ')} and ${people[people.length - 1]}`;
+}
+
+/** "account brian" or "accounts brian and fergie": these rules match the signed-in account, not a face. */
+function accounts(people: string[]): string {
+  return `${people.length === 1 ? 'account' : 'accounts'} ${listPeople(people)}`;
 }
 
 function formatDistance(m: number): string {

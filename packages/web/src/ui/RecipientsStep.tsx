@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 /**
  * Compose step 2 (WBS 10.1): who the package is for (FR-12). Each person ticked here gets their own
  * wrapped copy of the content key at send time; nobody else can unwrap it.
@@ -19,6 +21,7 @@ export function toggleRecipient(selected: string[], person: string, on: boolean)
 }
 
 export function RecipientsStep({ people, error, selected, onChange }: RecipientsStepProps) {
+  const uid = useId();
   // Loading and failure get their own messages instead of an empty list that looks like "nobody".
   if (error) return <section className="card"><p className="bad">{error}</p></section>;
   if (!people) return <section className="card"><p>Loading people…</p></section>;
@@ -29,13 +32,14 @@ export function RecipientsStep({ people, error, selected, onChange }: Recipients
       <fieldset className="checklist">
         <legend>Send to</legend>
         {people.map((person) => (
-          <label key={person}>
+          <label key={person} htmlFor={`${uid}-${person}`}>
             <input
+              id={`${uid}-${person}`}
               type="checkbox"
               checked={selected.includes(person)}
               onChange={(e) => onChange(toggleRecipient(selected, person, e.target.checked))}
             />
-            {person}
+            <span>{person}</span>
           </label>
         ))}
       </fieldset>

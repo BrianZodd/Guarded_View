@@ -23,6 +23,7 @@ let signedIn: string[];
 
 beforeEach(() => {
   signedIn = [];
+  localStorage.clear();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -123,6 +124,64 @@ describe('sign-in and registration (FR-13, FR-14)', () => {
     expect([registered, logins]).toEqual([1, 2]);
     expect(store.keys).toBe(keysAfter);
     expect(signedIn).toEqual(['brian']);
+  });
+
+  it('FR-14: after a registration that succeeded, a failed sign-in (network) leaves only Sign in, with the same name and keys', async () => {
+    const api = createFakeApi('amaurys');
+    const store = memoryStore();
+    let registered = 0;
+    let logins = 0;
+    const flaky: ApiClient = {
+      ...api,
+      register: async () => { registered += 1; },
+      login: async () => { logins += 1; if (logins === 1) throw new ApiError(0, 'No answer from the server. Check the connection and try again.'); },
+    };
+    await render(flaky, createDeviceIdentity(store));
+    await type('brian');
+    await click('Create account');
+    await until(() => text().includes('No answer from the server'));
+    expect(signedIn).toEqual([]);
+    // The account exists: its name is fixed, creating another one is off, and the screen says what to press.
+    expect(text()).toContain('“brian” was created on this device');
+    expect(button('Create account').disabled).toBe(true);
+    expect(container.querySelector('input')!.disabled).toBe(true);
+    const keys = await store.getOrCreateDeviceKeys();
+    await click('Sign in');
+    await until(() => signedIn.length > 0);
+    expect([registered, logins]).toEqual([1, 2]);
+    expect(store.keys).toBe(keys);
+    expect(signedIn).toEqual(['brian']);
+  });
+
+  it('FR-14: the pending account survives a reload of the screen, and Create account cannot register a second name', async () => {
+    const api = createFakeApi('amaurys');
+    let registered = 0;
+    const down: ApiClient = {
+      ...api,
+      register: async () => { registered += 1; },
+      login: async () => { throw new ApiError(0, 'No answer from the server. Check the connection and try again.'); },
+    };
+    const device = createDeviceIdentity(memoryStore());
+    await render(down, device);
+    await type('brian');
+    await click('Create account');
+    await until(() => text().includes('No answer from the server'));
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render(down, device);
+    expect(text()).toContain('“brian” was created on this device');
+    expect(button('Create account').disabled).toBe(true);
+    expect(registered).toBe(1);
+  });
+
+  it('a name that is taken, with no account made on this device, points at Sign in in case it was made here', async () => {
+    const api = createFakeApi('amaurys');
+    const taken: ApiClient = { ...api, register: async () => { throw new ApiError(409, 'That name is taken; on a new device pick a new name.'); } };
+    await render(taken);
+    await type('brian');
+    await click('Create account');
+    await until(() => text().includes('That name is taken'));
+    expect(text()).toContain('If you made it on this device, press Sign in');
   });
 
   it('a different name on a device that already has an account is refused in words, never switched', async () => {

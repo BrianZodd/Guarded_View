@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { ApiError } from '../api.http.ts';
 import type { ApiClient } from '../api.ts';
 import type { createDeviceIdentity } from '../ss1/deviceIdentity.ts';
@@ -9,6 +9,20 @@ import type { createDeviceIdentity } from '../ss1/deviceIdentity.ts';
  * to another identity or to fresh keys, and signing out never clears the keys, because that would
  * lose every package already delivered to this device.
  */
+
+// The name this device has registered but not yet signed in to. Only a name, never a key or a token.
+const PENDING_KEY = 'gv.pendingRegistration';
+
+function readPending(): string | null {
+  try { return globalThis.localStorage?.getItem(PENDING_KEY) ?? null; } catch { return null; }
+}
+
+function writePending(name: string | null): void {
+  try {
+    if (name === null) globalThis.localStorage?.removeItem(PENDING_KEY);
+    else globalThis.localStorage?.setItem(PENDING_KEY, name);
+  } catch { /* the screen still steers from its own state */ }
+}
 
 export type Device = Pick<ReturnType<typeof createDeviceIdentity>, 'register' | 'login'>;
 
@@ -36,26 +50,42 @@ export function explainSignInError(err: unknown): string {
 }
 
 export function SignIn({ api, device, initialName = '', notice = null, onSignedIn }: SignInProps) {
-  const [name, setName] = useState(initialName);
+  // A registration that went through but whose sign-in did not: from then on this device may only sign in as that name.
+  const [pending, setPending] = useState<string | null>(readPending);
+  const [name, setName] = useState(pending ?? initialName);
+  const nameId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(mode: 'register' | 'login'): Promise<void> {
-    const id = name.trim();
+    const id = (pending ?? name).trim();
     if (!id || busy) return;
     setBusy(true);
     setError(null);
+    // Tells registration apart from the sign-in that follows it, so only a registration that went through is remembered.
+    const tracked = {
+      register: async (identity: Parameters<ApiClient['register']>[0]) => {
+        await api.register(identity);
+        writePending(identity.id);
+        setPending(identity.id);
+      },
+      login: api.login.bind(api),
+    };
     try {
       try {
-        await device[mode](api, id);
+        if (pending !== null || mode === 'login') await device.login(tracked, id);
+        else await device.register(tracked, id);
       } catch (err) {
         // Registration stored the account but its sign-in failed: finish with the same name and keys, never register again.
-        if (mode === 'register' && err instanceof ApiError && err.status === 401) await device.login(api, id);
+        if (mode === 'register' && err instanceof ApiError && err.status === 401) await device.login(tracked, id);
         else throw err;
       }
+      writePending(null);
+      setPending(null);
       onSignedIn(id);
     } catch (err) {
-      setError(explainSignInError(err));
+      const said = explainSignInError(err);
+      setError(mode === 'register' && err instanceof ApiError && err.status === 409 ? `${said} If you made it on this device, press Sign in instead.` : said);
       setBusy(false);
     }
   }
@@ -69,13 +99,20 @@ export function SignIn({ api, device, initialName = '', notice = null, onSignedI
         aria-label="Sign in or create an account"
       >
         {notice && <p className="note" role="status">{notice}</p>}
-        <label className="field">
+        {pending !== null && (
+          <p className="note" role="status">
+            “{pending}” was created on this device, but signing in did not finish. Press Sign in to finish; this
+            device’s keys belong to that name, so it cannot create a different account.
+          </p>
+        )}
+        <label className="field" htmlFor={nameId}>
           Account name
           <input
+            id={nameId}
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            disabled={busy}
+            disabled={busy || pending !== null}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -88,7 +125,7 @@ export function SignIn({ api, device, initialName = '', notice = null, onSignedI
           Already registered on this device? Sign in with the same name.
         </p>
         <div className="actions">
-          <button type="button" className="secondary" disabled={busy || !name.trim()} onClick={() => void submit('register')}>Create account</button>
+          <button type="button" className="secondary" disabled={busy || pending !== null || !name.trim()} onClick={() => void submit('register')}>Create account</button>
           <button type="submit" disabled={busy || !name.trim()}>Sign in</button>
         </div>
         {busy && <p className="note" role="status">Working…</p>}
