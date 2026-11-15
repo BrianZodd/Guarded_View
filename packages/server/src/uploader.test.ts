@@ -118,9 +118,11 @@ test('FR-08, FR-09, FR-12, FR-14: the uploader registers, logs in, lists account
   });
   const { token } = await verified.json() as { token: string };
   const inbox = await fetch(`${base}/api/inbox`, { headers: { authorization: `Bearer ${token}` } });
-  const { packages } = await inbox.json() as { packages: PackageView[] };
+  const { packages } = await inbox.json() as { packages: { id: string }[] };
   assert.equal(packages.length, 1);
-  const view = packages[0]!;
+  assert.equal('ciphertext' in packages[0]!, false, 'the inbox lists summaries only');
+  const opened = await fetch(`${base}/api/packages/${packages[0]!.id}`, { headers: { authorization: `Bearer ${token}` } });
+  const view = await opened.json() as PackageView;
   assert.equal(view.ciphertext, pkg.ciphertext);
   assert.equal(view.iv, pkg.iv);
   assert.deepEqual(view.restrictions, pkg.restrictions);

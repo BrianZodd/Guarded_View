@@ -171,9 +171,11 @@ test('WBS 12.4: an answer given while the recipient is offline is kept, replaced
   assert.equal(res.status, 202);
   assert.deepEqual(await res.json(), { delivered: 0 });
   assert.deepEqual((await view(base, brian, id)).permit, removal);
-  // The inbox carries it too, so the viewer has it whichever way the package is opened.
-  const { packages } = await (await call(base, brian, 'GET', '/api/inbox')).json() as { packages: PackageView[] };
-  assert.deepEqual(packages[0]?.permit, removal);
+  // The inbox is summaries only: no answer and no ciphertext. The package itself carries the answer.
+  const { packages } = await (await call(base, brian, 'GET', '/api/inbox')).json() as { packages: Record<string, unknown>[] };
+  assert.equal(packages[0]?.['id'], id);
+  assert.equal('permit' in packages[0]!, false);
+  assert.equal('ciphertext' in packages[0]!, false);
 
   // A later answer replaces the earlier one (patent 750: a new restriction set to evaluate).
   const replacement: PermitResponse = { decision: 'REPLACE', restrictions: { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 2 }] } };

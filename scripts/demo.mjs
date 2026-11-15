@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { openDatabase, pruneAudit } from '../packages/server/src/db.ts';
+import { DEFAULT_DB_PATH, openDatabase, pruneAudit } from '../packages/server/src/db.ts';
 import { pruneAuth } from '../packages/server/src/auth.ts';
 import { createGateway } from '../packages/server/src/gateway.ts';
 import { isApiPath, serveStatic } from './demo-static.mjs';
@@ -44,7 +44,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1);
   }
   // The same database file `npm run dev` uses, so accounts made there still exist.
-  const db = openDatabase(process.env.GV_DB ?? resolve('packages/server/data/guarded-view.sqlite'));
+  const db = openDatabase(process.env.GV_DB ?? DEFAULT_DB_PATH);
   pruneAudit(db);
   pruneAuth(db);
   const port = Number(process.env.PORT ?? 8443);

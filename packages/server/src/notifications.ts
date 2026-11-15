@@ -1,4 +1,5 @@
 import { RESTRICTION_TYPES, parseRestrictionSet, type SourceEvent, type RestrictionType, type PermitResponse } from '@guarded-view/core';
+import { writeAudit } from './audit.ts';
 import { recordPermit } from './packages.ts';
 import { HttpError, json, readJson, type Handler } from './router.ts';
 
@@ -39,8 +40,7 @@ export const sourceEvent: Handler = async ({ req, res, db, push, params, account
   if (!pkg) throw new HttpError(404, 'unknown package');
   if (!db.prepare('SELECT 1 FROM package_recipients WHERE package_id = ? AND recipient_id = ?').get(id, accountId)) throw new HttpError(403, 'not a recipient');
   if (pkg.revoked_at !== null) throw new HttpError(409, 'package revoked');
-  db.prepare('INSERT INTO audit (at, package_id, actor_id, kind, detail_json) VALUES (?, ?, ?, ?, ?)')
-    .run(Date.now(), id, accountId, event.kind, JSON.stringify(event));
+  writeAudit(db, id, accountId ?? '', event.kind, { ...event });
   const delivered = push.pushTo(String(pkg.sender_id), { channel: 'source', packageId: id, event });
   json(res, 202, { delivered });
 };
@@ -63,8 +63,7 @@ export const respondPermit: Handler = async ({ req, res, db, push, params, accou
   if (pkg.sender_id !== accountId) throw new HttpError(403, 'sender only');
   if (pkg.revoked_at !== null) throw new HttpError(409, 'package revoked');
   if (!db.prepare('SELECT 1 FROM package_recipients WHERE package_id = ? AND recipient_id = ?').get(id, b.viewerId)) throw new HttpError(403, 'not a recipient');
-  db.prepare('INSERT INTO audit (at, package_id, actor_id, kind, detail_json) VALUES (?, ?, ?, ?, ?)')
-    .run(Date.now(), id, accountId, 'PERMIT_RESPONSE', JSON.stringify({ viewerId: b.viewerId, ...permit }));
+  writeAudit(db, id, accountId ?? '', 'PERMIT_RESPONSE', { viewerId: b.viewerId, ...permit });
   // WBS 12.4: keep it for this recipient's next fetch, in case their device is offline right now.
   recordPermit(db, id, b.viewerId, permit);
   json(res, 202, { delivered: push.pushTo(b.viewerId, { channel: 'recipient', packageId: id, permit }) });
@@ -76,8 +75,8 @@ export const requestKey: Handler = ({ res, db, params, accountId }) => {
   const pkg = db.prepare('SELECT revoked_at FROM packages WHERE id = ?').get(id);
   const recipient = db.prepare('SELECT wrapped_key FROM package_recipients WHERE package_id = ? AND recipient_id = ?').get(id, accountId);
   const reason = !pkg ? 'UNKNOWN_PACKAGE' : !recipient ? 'NOT_RECIPIENT' : pkg.revoked_at !== null ? 'REVOKED' : null;
-  db.prepare('INSERT INTO audit (at, package_id, actor_id, kind, detail_json) VALUES (?, ?, ?, ?, ?)')
-    .run(Date.now(), id, accountId, reason ? 'KEY_REFUSED' : 'KEY_RELEASED', JSON.stringify(reason ? { reason } : {}));
+  // A package that does not exist has no sender to tell and no one to answer to, so it leaves no row.
+  if (pkg) writeAudit(db, id, accountId ?? '', reason ? 'KEY_REFUSED' : 'KEY_RELEASED', reason ? { reason } : {});
   if (reason) return json(res, 403, { refused: true, reason });
   json(res, 200, { wrappedKey: recipient!.wrapped_key });
 };

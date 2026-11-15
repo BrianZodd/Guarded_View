@@ -1,5 +1,7 @@
-import type {
-  AccountEntry, AuditEntry, AuditKind, Jwk, KeyRefusal, PackageView, PermitResponse, ProtectedPackage, PushMessage,
+import {
+  RESTRICTION_TYPES,
+  type AccountEntry, type AuditEntry, type AuditKind, type Jwk, type KeyRefusal, type PackageSummary, type PackageView,
+  type PermitResponse, type ProtectedPackage, type PushMessage, type RestrictionType, type SourceEvent,
 } from '@guarded-view/core';
 import { ApiError, failureMessage, type Action } from './api.http.ts';
 import type { ApiClient } from './api.ts';
@@ -16,6 +18,27 @@ import type { ApiClient } from './api.ts';
 // /api/identity/register) and GET /api/users once the key store is on main. Only the fake uses these.
 export const DEMO_ACCOUNT = 'amaurys';
 export const DEMO_USERS = ['amaurys', 'brian', 'christopher', 'fergie'];
+
+// The same limits as the server (packages.ts, audit.ts): live packages one account may hold, and the
+// minute inside which one party's repeats of an action share an audit row.
+const MAX_LIVE_PACKAGES_PER_RECIPIENT = 64;
+const AUDIT_COALESCE_MS = 60 * 1000;
+
+/** True when `key` is a property the object itself holds, so `toString` and `__proto__` are never members. */
+const has = (record: object, key: string): boolean => Object.hasOwn(record, key);
+
+/** The shape POST /api/packages/:id/events accepts: control fields only, nothing a sensor could add. */
+function validEvent(event: unknown): event is SourceEvent {
+  if (typeof event !== 'object' || event === null || Array.isArray(event)) return false;
+  const e = event as Record<string, unknown>;
+  if (Object.keys(e).some((k) => !['kind', 'at', 'viewerId', 'unmet'].includes(k))) return false;
+  if (typeof e['viewerId'] !== 'string' || !Number.isSafeInteger(e['at']) || (e['at'] as number) < 0) return false;
+  if (e['kind'] === 'DISPLAYED') return e['unmet'] === undefined;
+  if (e['kind'] !== 'REFUSED' && e['kind'] !== 'PERMIT_REQUEST' && e['kind'] !== 'CONCEALED') return false;
+  const unmet = e['unmet'];
+  return Array.isArray(unmet) && unmet.length <= RESTRICTION_TYPES.length && new Set(unmet).size === unmet.length
+    && unmet.every((t) => (RESTRICTION_TYPES as readonly unknown[]).includes(t));
+}
 
 const RSA_OAEP = { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' } as const;
 
@@ -64,9 +87,27 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
   /** An error with the words the real client shows for the same refusal. */
   const fail = (action: Action, status: number, body: unknown = null) => new ApiError(status, failureMessage(action, status, body));
 
-  /** Appends an audit row the way the server's routes do. */
+  /** Appends an audit row the way the server's routes do, merging a repeat inside the coalescing window (writeAudit). */
   function record(packageId: string, actorId: string, kind: AuditKind, detail: Record<string, unknown>): void {
-    auditLog.push({ seq: auditLog.length + 1, at: Date.now(), packageId, actorId, kind, detail });
+    const now = Date.now();
+    const viewer = typeof detail['viewerId'] === 'string' ? detail['viewerId'] : null;
+    const viewerOf = (row: AuditEntry) => (typeof row.detail['viewerId'] === 'string' ? row.detail['viewerId'] : null);
+    const permit = (row: AuditEntry) => row.kind === 'PERMIT_REQUEST' || row.kind === 'PERMIT_RESPONSE';
+    const recent = auditLog.findLast((r) => r.packageId === packageId && r.actorId === actorId && r.kind === kind
+      && r.at >= now - AUDIT_COALESCE_MS && viewerOf(r) === viewer);
+    const overtaken = recent && permit(recent) && auditLog.some((x) => x.seq > recent.seq && x.packageId === packageId && permit(x) && viewerOf(x) === viewer);
+    if (recent && !overtaken) {
+      recent.at = now;
+      recent.detail = detail;
+      return;
+    }
+    auditLog.push({ seq: auditLog.length + 1, at: now, packageId, actorId, kind, detail });
+  }
+
+  /** What the server's inbox line holds: the package without ciphertext, nonce or any key. */
+  function toSummary(pkg: ProtectedPackage): PackageSummary {
+    const { id, senderId, createdAt, contentType, title, restrictions, restrictionDigest } = pkg;
+    return { id, senderId, createdAt, contentType, title, restrictions, restrictionDigest, revoked: revoked.has(id) };
   }
 
   /** A package as its reader sees it: every wrapped key stripped, the reader's own viewer total. */
@@ -107,27 +148,33 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
         // The same three refusals as POST /api/packages: someone else's name, a reused id, a name that is no account.
         if (pkg.senderId !== me) throw fail('send', 403);
         if (packages.some((p) => p.id === pkg.id)) throw fail('send', 409);
-        const unknown = Object.keys(pkg.recipients).filter((r) => !accounts.includes(r));
+        // The server's shape checks a UI regression could trip: a title and one to 100 named recipients.
+        const named = Object.keys(pkg.recipients ?? {});
+        if (typeof pkg.title !== 'string' || pkg.title.trim() === '' || pkg.title.length > 100 || named.length === 0 || named.length > 100) throw fail('send', 400);
+        const unknown = named.filter((r) => !accounts.includes(r));
         if (unknown.length > 0) throw fail('send', 400, { unknown });
+        const full = named.filter((r) => packages.filter((p) => !revoked.has(p.id) && has(p.recipients, r)).length >= MAX_LIVE_PACKAGES_PER_RECIPIENT);
+        if (full.length > 0) throw fail('send', 429, { full });
         packages.push(pkg);
         for (const recipient of Object.keys(pkg.recipients)) pushTo(recipient, { channel: 'recipient', packageId: pkg.id, arrived: true });
       },
       async inbox() {
         // What I sent plus what was sent to me, newest first, as GET /api/inbox returns them.
-        return packages.filter((p) => p.senderId === me || me in p.recipients).reverse().map((p) => toView(p, me));
+        return packages.filter((p) => p.senderId === me || has(p.recipients, me)).reverse().map(toSummary);
       },
       async getPackage(id) {
         // Only the sender and the named recipients may read a package (FR-15), as viewPackage does.
         const pkg = find('getPackage', id);
-        if (pkg.senderId !== me && !(me in pkg.recipients)) throw fail('getPackage', 403);
+        if (pkg.senderId !== me && !has(pkg.recipients, me)) throw fail('getPackage', 403);
         return toView(pkg, me);
       },
       async requestKey(id): Promise<string | KeyRefusal> {
         // Same three refusals as the real key broker (notifications.ts), in the same order, each audited.
         const pkg = packages.find((p) => p.id === id);
-        const wrapped = pkg?.recipients[me];
+        const wrapped = pkg && has(pkg.recipients, me) ? pkg.recipients[me] : undefined;
         const reason = !pkg ? 'UNKNOWN_PACKAGE' : wrapped === undefined ? 'NOT_RECIPIENT' : revoked.has(id) ? 'REVOKED' : null;
-        record(id, me, reason ? 'KEY_REFUSED' : 'KEY_RELEASED', reason ? { reason } : {});
+        // A package that does not exist leaves no row, as on the server.
+        if (pkg) record(id, me, reason ? 'KEY_REFUSED' : 'KEY_RELEASED', reason ? { reason } : {});
         if (reason) return { refused: true, reason };
         return wrapped!;
       },
@@ -142,9 +189,10 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
       },
       async sendEvent(id, event) {
         // A recipient reports only as themselves, on a package that is still live.
+        if (!validEvent(event)) throw fail('sendEvent', 400);
         if (event.viewerId !== me) throw fail('sendEvent', 403);
         const pkg = find('sendEvent', id);
-        if (!(me in pkg.recipients)) throw fail('sendEvent', 403);
+        if (!has(pkg.recipients, me)) throw fail('sendEvent', 403);
         if (revoked.has(id)) throw fail('sendEvent', 409);
         record(id, me, event.kind, { ...event });
         pushTo(pkg.senderId, { channel: 'source', packageId: id, event });
@@ -152,7 +200,7 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
       async reportViewers(id, total) {
         if (!Number.isSafeInteger(total) || total < 0) throw fail('reportViewers', 400);
         const pkg = find('reportViewers', id);
-        if (!(me in pkg.recipients)) throw fail('reportViewers', 403);
+        if (!has(pkg.recipients, me)) throw fail('reportViewers', 403);
         if (revoked.has(id)) throw fail('reportViewers', 409);
         // The running total never goes down (patent (2)), same as the server's MAX() update; a rise is audited.
         const key = `${id}/${me}`;
@@ -167,7 +215,7 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
         const pkg = find('respondPermit', id);
         if (pkg.senderId !== me) throw fail('respondPermit', 403);
         if (revoked.has(id)) throw fail('respondPermit', 409);
-        if (!(viewerId in pkg.recipients)) throw fail('respondPermit', 403);
+        if (!has(pkg.recipients, viewerId)) throw fail('respondPermit', 403);
         record(id, me, 'PERMIT_RESPONSE', { viewerId, ...permit });
         permits.set(`${id}/${viewerId}`, permit);
         pushTo(viewerId, { channel: 'recipient', packageId: id, permit });
@@ -176,6 +224,15 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
         // The sender reads every row on their own packages; anyone reads the rows of their own actions (audit.ts).
         const mine = new Set(packages.filter((p) => p.senderId === me).map((p) => p.id));
         return auditLog.filter((r) => r.actorId === me || mine.has(r.packageId)).slice(-500);
+      },
+      async openRequests() {
+        // The newest PERMIT_REQUEST per package and viewer with no later answer, on my live packages (audit.ts).
+        const mine = new Set(packages.filter((p) => p.senderId === me && !revoked.has(p.id)).map((p) => p.id));
+        return auditLog
+          .filter((r) => r.kind === 'PERMIT_REQUEST' && mine.has(r.packageId)
+            && auditLog.findLast((n) => n.kind === 'PERMIT_REQUEST' && n.packageId === r.packageId && n.actorId === r.actorId) === r
+            && !auditLog.some((a) => a.kind === 'PERMIT_RESPONSE' && a.packageId === r.packageId && a.detail['viewerId'] === r.actorId && a.seq > r.seq))
+          .map((r) => ({ packageId: r.packageId, viewerId: r.actorId, at: r.detail['at'] as number, unmet: [...(r.detail['unmet'] as RestrictionType[])] }));
       },
       connect(onMessage, onStatus) {
         const mine = listeners.get(me) ?? new Set();

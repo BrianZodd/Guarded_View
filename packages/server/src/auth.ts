@@ -14,10 +14,18 @@ export const CHALLENGE_TTL_MS = 2 * 60 * 1000;
 // A login lasts twelve hours, about one demo day, before the device must sign a new nonce.
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
-/** GET /api/auth/challenge/:id — hands out a random nonce for that account to sign. */
+/**
+ * GET /api/auth/challenge/:id — hands out a random nonce for that account to sign. An unknown id gets a
+ * nonce too, so the answer does not reveal which accounts exist, but nothing is stored for it: verify
+ * fails for it exactly as before, and strangers cannot grow the table.
+ */
+// nova: no per-client rate limit on challenges or registrations (needs a trusted client address) — add one at the proxy or per-IP in router.ts before a public deployment.
 export function issueChallenge(db: DatabaseSync, id: string, now = Date.now()): string {
   // 32 random bytes (256 bits) cannot be guessed, encoded as URL-safe text.
   const nonce = randomBytes(32).toString('base64url');
+  if (!db.prepare('SELECT 1 FROM identities WHERE id = ?').get(id)) return nonce;
+  // Expired nonces go on every issue, so the table never outgrows two minutes of real logins.
+  db.prepare('DELETE FROM challenges WHERE expires_at < ?').run(now);
   // Remember which account the nonce was issued to and when it expires.
   db.prepare('INSERT INTO challenges (id, nonce, expires_at) VALUES (?, ?, ?)').run(id, nonce, now + CHALLENGE_TTL_MS);
   return nonce;

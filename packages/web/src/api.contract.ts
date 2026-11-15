@@ -1,4 +1,4 @@
-import { restrictionDigest, toBase64Url, type PackageView, type ProtectedPackage, type PushMessage, type RestrictionSet, type SourceEvent } from '@guarded-view/core';
+import { restrictionDigest, toBase64Url, type ProtectedPackage, type PushMessage, type RestrictionSet, type SourceEvent } from '@guarded-view/core';
 import { ApiError } from './api.http.ts';
 import type { ApiClient } from './api.ts';
 
@@ -94,7 +94,7 @@ async function listen(api: ApiClient): Promise<Listener> {
   };
 }
 
-const ids = (views: PackageView[]) => views.map((v) => v.id);
+const ids = (views: { id: string }[]) => views.map((v) => v.id);
 
 export const contractCases: ContractCase[] = [
   {
@@ -109,8 +109,11 @@ export const contractCases: ContractCase[] = [
       same(ids(inbox), [pkg.id], 'recipient inbox');
       same(ids(await amaurys.inbox()), [pkg.id], 'sender inbox');
       same(ids(await fergie.inbox()), [], 'bystander inbox');
-      same('recipients' in inbox[0]!, false, 'wrapped keys in a view');
-      same([inbox[0]!.ciphertext, inbox[0]!.revoked, inbox[0]!.viewerTotal], [pkg.ciphertext, false, 0], 'view fields');
+      // A list line carries what the screen shows and never the ciphertext, nonce, keys or answers; getPackage has the rest.
+      same(Object.keys(inbox[0]!).sort(), ['contentType', 'createdAt', 'id', 'restrictionDigest', 'restrictions', 'revoked', 'senderId', 'title'], 'summary fields');
+      same(JSON.stringify(inbox).includes(pkg.ciphertext), false, 'ciphertext in the inbox');
+      const full = await brian.getPackage(pkg.id);
+      same([full.ciphertext, full.iv, full.revoked, full.viewerTotal, 'recipients' in full], [pkg.ciphertext, pkg.iv, false, 0, false], 'view fields');
       same((await brian.getPackage(pkg.id)).title, 'Plans', 'getPackage');
       same((await amaurys.getPackage(pkg.id)).id, pkg.id, 'sender getPackage');
 
@@ -205,7 +208,7 @@ export const contractCases: ContractCase[] = [
       same((await brian.getPackage(pkg.id)).permit, { decision: 'REPLACE', restrictions: PAIR }, 'brian stored permit');
       same((await fergie.getPackage(pkg.id)).permit, undefined, 'fergie stored permit');
       same((await amaurys.getPackage(pkg.id)).permit, undefined, 'sender stored permit');
-      same((await brian.inbox())[0]?.permit, { decision: 'REPLACE', restrictions: PAIR }, 'inbox permit');
+      same('permit' in (await brian.inbox())[0]!, false, 'inbox permit');
 
       await refused(brian.respondPermit(pkg.id, 'brian', { decision: 'DENY' }), 403, 'Only the sender can answer this, and only for someone it was sent to.');
       await refused(amaurys.respondPermit(pkg.id, 'christopher', { decision: 'DENY' }), 403, 'Only the sender can answer this, and only for someone it was sent to.');
@@ -292,6 +295,86 @@ export const contractCases: ContractCase[] = [
       const all = await amaurys!.audit();
       same(all.map((r) => r.seq), [...all.map((r) => r.seq)].sort((a, b) => a - b), 'order');
       same(JSON.stringify(all).includes(mine.recipients['brian']!), false, 'wrapped key in audit');
+    },
+  },
+  {
+    name: 'FR-25, NFR-23: an event with a field beyond the control-only shape is refused, so a sensor value cannot ride along',
+    async run(h) {
+      const [amaurys, brian] = await Promise.all([h.client('amaurys'), h.client('brian')]);
+      const pkg = await seal('amaurys', ['brian']);
+      await amaurys.send(pkg);
+      const withFace = { kind: 'REFUSED', at: 7, viewerId: 'brian', unmet: ['NUM_VIEWERS'], faceCount: 2 } as unknown as SourceEvent;
+      await refused(brian.sendEvent(pkg.id, withFace), 400, 'The server refused this request.');
+      const unmetOnDisplayed = { kind: 'DISPLAYED', at: 7, viewerId: 'brian', unmet: [] } as unknown as SourceEvent;
+      await refused(brian.sendEvent(pkg.id, unmetOnDisplayed), 400, 'The server refused this request.');
+      same((await amaurys.audit()).filter((r) => r.kind === 'REFUSED' || r.kind === 'DISPLAYED'), [], 'rows written for refused events');
+    },
+  },
+  {
+    name: 'FR-17, FR-25: a key request for a package that does not exist leaves no row, and a repeating caller costs one row',
+    async run(h) {
+      const [amaurys, brian, fergie] = await Promise.all([h.client('amaurys'), h.client('brian'), h.client('fergie')]);
+      const pkg = await seal('amaurys', ['brian']);
+      await amaurys.send(pkg);
+      const ghost = crypto.randomUUID();
+      for (let i = 0; i < 25; i++) await fergie.requestKey(ghost);
+      same((await fergie.audit()).filter((r) => r.packageId === ghost), [], 'rows for an unknown package');
+
+      // Someone who is not a recipient is still recorded, once per minute, and the sender sees it.
+      for (let i = 0; i < 25; i++) await fergie.requestKey(pkg.id);
+      for (let i = 0; i < 25; i++) await brian.requestKey(pkg.id);
+      const rows = (await amaurys.audit()).filter((r) => r.packageId === pkg.id).map((r) => `${r.actorId}:${r.kind}`);
+      same(rows, ['fergie:KEY_REFUSED', 'brian:KEY_RELEASED'], 'rows after repeats');
+    },
+  },
+  {
+    name: 'FR-25: the sender reads the permit requests still open directly, whatever else the audit log holds',
+    async run(h) {
+      const [amaurys, brian, fergie, christopher] = await Promise.all(['amaurys', 'brian', 'fergie', 'christopher'].map((id) => h.client(id)));
+      const pkg = await seal('amaurys', ['brian', 'fergie']);
+      const gone = await seal('amaurys', ['brian']);
+      await amaurys!.send(pkg);
+      await amaurys!.send(gone);
+      same(await amaurys!.openRequests(), [], 'nothing asked yet');
+
+      await brian!.sendEvent(pkg.id, { kind: 'PERMIT_REQUEST', at: 11, viewerId: 'brian', unmet: ['NUM_VIEWERS'] });
+      await fergie!.sendEvent(pkg.id, { kind: 'PERMIT_REQUEST', at: 12, viewerId: 'fergie', unmet: ['NUM_VIEWERS'] });
+      await brian!.sendEvent(gone.id, { kind: 'PERMIT_REQUEST', at: 13, viewerId: 'brian', unmet: ['NUM_VIEWERS'] });
+      // Another party flooding the log cannot push the requests out of reach.
+      for (let i = 0; i < 40; i++) await christopher!.requestKey(pkg.id);
+      const open = await amaurys!.openRequests();
+      same(open.map((r) => [r.packageId, r.viewerId, r.at, r.unmet]).sort(), [
+        [gone.id, 'brian', 13, ['NUM_VIEWERS']], [pkg.id, 'brian', 11, ['NUM_VIEWERS']], [pkg.id, 'fergie', 12, ['NUM_VIEWERS']],
+      ].sort(), 'open requests');
+      same(await brian!.openRequests(), [], 'a recipient has none to answer');
+
+      await amaurys!.revoke(gone.id);
+      await amaurys!.respondPermit(pkg.id, 'brian', { decision: 'DENY' });
+      same((await amaurys!.openRequests()).map((r) => [r.packageId, r.viewerId]), [[pkg.id, 'fergie']], 'after an answer and a withdrawal');
+      await brian!.sendEvent(pkg.id, { kind: 'PERMIT_REQUEST', at: 20, viewerId: 'brian', unmet: ['NUM_VIEWERS'] });
+      same((await amaurys!.openRequests()).map((r) => [r.viewerId, r.at]).sort(), [['brian', 20], ['fergie', 12]], 'a newer request after the answer');
+    },
+  },
+  {
+    name: 'FR-12: a recipient holds a bounded number of live packages; the sender is told in plain words, and withdrawing frees room',
+    async run(h) {
+      const [amaurys, brian] = await Promise.all([h.client('amaurys'), h.client('brian')]);
+      const sent: string[] = [];
+      let refusal: unknown;
+      for (let i = 0; i < 200 && !refusal; i++) {
+        const pkg = await seal('amaurys', ['brian']);
+        try {
+          await amaurys.send(pkg);
+          sent.push(pkg.id);
+        } catch (err) {
+          refusal = err;
+        }
+      }
+      if (!(refusal instanceof ApiError)) throw new Error('the inbox never filled');
+      same([refusal.status, refusal.message], [429, 'brian cannot take more right now, because their inbox is full. Nothing was sent.'], 'full inbox');
+      same(ids(await brian.inbox()).length > 0, true, 'what was stored is still there');
+      await amaurys.revoke(sent[0]!);
+      await amaurys.send(await seal('amaurys', ['brian']));
     },
   },
   {
