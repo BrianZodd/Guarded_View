@@ -153,5 +153,20 @@ describe('package binder (WBS 10.4)', () => {
 
     expect(await rejects(contentBytes({ kind: 'image', file: new File(['x'], 'a.txt', { type: 'text/plain' }) }))).toBe(true);
     expect(await rejects(contentBytes({ kind: 'image', file: new File(['x'], 'a') }))).toBe(true);
+    // Chrome's image element cannot show HEIC, so it is never sealed as a photo.
+    expect(await rejects(contentBytes({ kind: 'image', file: new File(['x'], 'a.heic', { type: 'image/heic' }) }))).toBe(true);
+  });
+
+  it('FR-10: sealing the same composition twice returns the one package, so a retry reuses its id', async () => {
+    const brian = await recipient('brian');
+    const composition = {
+      title: 'Plans', content: { kind: 'image' as const, file: new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' }) },
+      recipients: ['brian'], restrictions: ALONE, linked: [brian.linked],
+    };
+    const first = await sealComposition(composition, 'amaurys');
+    const retry = await sealComposition(composition, 'amaurys');
+    expect(retry).toBe(first);
+    const other = await sealComposition({ ...composition }, 'amaurys');
+    expect(other.id).not.toBe(first.id);
   });
 });

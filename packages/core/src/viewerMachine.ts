@@ -21,9 +21,13 @@ import type { RestrictionSet, RestrictionType } from './restrictions.ts';
  * 4. Any thrown error in assessment, evaluation, key fetch or release counts as a disallowing
  *    decision. Doubt conceals. (FR-21, NFR-21)
  * 5. When `isNewRefusal` is true, send REFUSED (726) and PERMIT_REQUEST with the SA summary (728)
- *    without waiting for the recipient, then dispatch PERMIT_REQUESTED only if the send succeeded.
+ *    without waiting for the recipient, then dispatch PERMIT_REQUESTED only if the send succeeded and
+ *    the sender has not answered meanwhile. One frame goes with the request only when the effective
+ *    set holds RECORD_SA and the recipient consented; it lives in that one request and nowhere else.
  *    Clear the remembered unmet set on entering VISIBLE and on PERMIT_GRANTED; keep it after
- *    PERMIT_DENIED. (claim 1 step 4, FR-25)
+ *    PERMIT_DENIED. (claim 1 step 4, FR-25, invariant 4)
+ * 6. An assessment that does not finish within the bound conceals, and its late result is discarded
+ *    rather than evaluated. (NFR-02, NFR-09)
  */
 
 /**
@@ -83,4 +87,49 @@ export function effectiveRestrictions(original: RestrictionSet, permit: PermitRe
   if (permit.decision === 'REPLACE') return permit.restrictions;
   const drop = new Set(permit.remove);
   return { version: 1, restrictions: original.restrictions.filter((r) => !drop.has(r.type)) };
+}
+
+/**
+ * The permit in force after the sender answers again, given the one in force before. The server stores
+ * this and the device applies it when an answer arrives by push, so a re-read of the package equals what
+ * the live path produced. A later answer builds on an earlier one instead of overwriting it:
+ *  - REPLACE is the new set whatever came before;
+ *  - REMOVE takes types out of a previous replacement, adds to a previous removal, otherwise stands alone;
+ *  - DENY withdraws earlier removals (the original set applies again) but never loosens a replacement.
+ */
+export function composePermit(previous: PermitResponse | null, next: PermitResponse): PermitResponse {
+  switch (next.decision) {
+    case 'REPLACE':
+      return next;
+    case 'REMOVE': {
+      if (previous?.decision === 'REPLACE') {
+        const drop = new Set(next.remove);
+        return { decision: 'REPLACE', restrictions: { version: 1, restrictions: previous.restrictions.restrictions.filter((r) => !drop.has(r.type)) } };
+      }
+      if (previous?.decision === 'REMOVE') return { decision: 'REMOVE', remove: [...new Set([...previous.remove, ...next.remove])] };
+      return next;
+    }
+    case 'DENY':
+      return previous?.decision === 'REPLACE' ? previous : next;
+  }
+}
+
+/** The permit a device holds and how many of the sender's answers it includes (the server's count). */
+export interface PermitInForce {
+  permit: PermitResponse | null;
+  seq: number;
+}
+
+export type AnswerOutcome =
+  | { kind: 'applied'; inForce: PermitInForce }
+  /** Not newer than what is held: ignored, so an older permit never lands over a newer one. */
+  | { kind: 'stale' }
+  /** One or more answers were missed: composing here would not equal the server, so read the package again. */
+  | { kind: 'gap' };
+
+/** Applies one pushed answer, numbered by the server, to the permit a device holds. */
+export function applyAnswer(held: PermitInForce, answer: PermitResponse, seq: number): AnswerOutcome {
+  if (seq <= held.seq) return { kind: 'stale' };
+  if (seq > held.seq + 1) return { kind: 'gap' };
+  return { kind: 'applied', inForce: { permit: composePermit(held.permit, answer), seq } };
 }

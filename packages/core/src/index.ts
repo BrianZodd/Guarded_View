@@ -52,9 +52,13 @@ export type {
 export type { DeviceIdentity, Jwk, PackageView, ProtectedPackage } from './envelope.ts';
 export type {
   AccountEntry,
+  AuditEntry,
+  AuditKind,
   AuthVerifyRequest,
   KeyRefusal,
   KeyRefusalReason,
+  OpenPermitRequest,
+  PackageSummary,
   PermitResponse,
   PushMessage,
   SaSummary,
@@ -73,7 +77,15 @@ export {
   summarize,
   tallyViewers,
 } from './evaluate.ts';
-export { effectiveRestrictions, isNewRefusal, reduceViewer } from './viewerMachine.ts';
+export {
+  applyAnswer,
+  composePermit,
+  effectiveRestrictions,
+  isNewRefusal,
+  reduceViewer,
+} from './viewerMachine.ts';
+export type { AnswerOutcome, PermitInForce } from './viewerMachine.ts';
+export { MAX_FRAME_BYTES, isFrameJpeg, parseSaSummary } from './saWire.ts';
 
 export {
   bindingAad,
@@ -88,3 +100,6 @@ export {
   toBase64Url,
 } from './crypto.ts';
 export type { EncryptedContent, DeviceKeys } from './crypto.ts';
+
+export { TICK_MS, countAbove, observedOf, summarizeSamples, tallyTrials } from './measure.ts';
+export type { ConfusionTally, Expected, LabelledTrial, Observed, Rate, SampleSummary, SituationTally } from './measure.ts';

@@ -2,12 +2,14 @@ import type {
   AssessmentRequest,
   Assessor,
   CameraAssessment,
+  ObjectAssessment,
   SituationalAssessment,
 } from '@guarded-view/core';
 import { meanLuma, openFrontCamera, type CameraHandle } from './camera.ts';
 import { detectFaces, getFaceDetector } from './faceDetector.ts';
 import { assessLocation } from './location.ts';
 import { assessDisplay } from './display.ts';
+import { assessObjects } from './objectDetector.ts';
 
 const OBSTRUCTED_LUMA = 20;
 const STALE_MS = 2500;
@@ -45,7 +47,12 @@ export class BrowserAssessor implements Assessor {
     const camera = await this.assessCamera(t0);
     const out: SituationalAssessment = { at: Date.now(), camera };
     if (req.needLocation) out.location = await assessLocation();
-    if (req.needDisplay) out.display = assessDisplay();
+    if (req.needDisplay) out.display = await assessDisplay();
+    if (req.needObjects) {
+      out.objects = await this.assessObjectsOn(camera);
+      // NFR-01 covers the whole tick, so the object pass counts toward inferenceMs.
+      if (camera.status === 'ok') camera.inferenceMs = Math.round(performance.now() - t0);
+    }
     if (req.keepFrame && camera.status === 'ok') out.frameJpeg = await this.snapshotJpeg();
     return out;
   }
@@ -65,6 +72,16 @@ export class BrowserAssessor implements Assessor {
     const det = await getFaceDetector();
     const faces = detectFaces(det, this.video, performance.now());
     return { ...base, status: 'ok', faces, inferenceMs: Math.round(performance.now() - t0) };
+  }
+
+  /** No frame analysed, or the detector failed: report "no check" so the engine yields UNKNOWN (NFR-21). */
+  private async assessObjectsOn(camera: CameraAssessment): Promise<ObjectAssessment> {
+    if (camera.status !== 'ok') return { status: 'unavailable', detections: [] };
+    try {
+      return await assessObjects(this.video, performance.now());
+    } catch {
+      return { status: 'unavailable', detections: [] };
+    }
   }
 
   /** Only reached under RECORD_SA with consent. 160 px wide, quality 0.5: enough to see how many people. */

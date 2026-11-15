@@ -84,6 +84,19 @@ export function readJson(req: IncomingMessage, maxBytes = DEFAULT_MAX_BODY_BYTES
   });
 }
 
+/**
+ * Parses a request target into a URL, or null when it is not an origin-form path. A leading `//` would
+ * read as a network-path reference with a host of its own, so it is refused rather than guessed at.
+ */
+export function parseTarget(target: string | undefined): URL | null {
+  if (!target?.startsWith('/') || target.startsWith('//')) return null;
+  try {
+    return new URL(`http://localhost${target}`);
+  } catch {
+    return null;
+  }
+}
+
 /** Turns '/api/packages/:id/key' into a regex that captures `id`. */
 function compile(route: Route): CompiledRoute {
   const paramNames: string[] = [];
@@ -117,9 +130,12 @@ export function createHandler(
   // Compile every path once at startup rather than on every request.
   const table = routes.map(compile);
 
-  return (req, res) => {
+  /** The whole request, so that nothing a client sends can throw out of the listener and end the process. */
+  function handle(req: IncomingMessage, res: ServerResponse): void {
     // Parse only the path; the host is irrelevant because routing is by path alone.
-    const { pathname } = new URL(req.url ?? '/', 'http://localhost');
+    const url = parseTarget(req.url);
+    if (!url) return json(res, 400, { error: 'malformed request target' });
+    const { pathname } = url;
     // Every route whose path matches, whatever its method.
     const pathMatches = table.filter((r) => r.pattern.test(pathname));
     // Of those, the one for this method.
@@ -155,5 +171,16 @@ export function createHandler(
         console.error('[gateway] handler failed:', err);
         json(res, 500, { error: 'internal error' });
       });
+  }
+
+  return (req, res) => {
+    try {
+      handle(req, res);
+    } catch (err) {
+      // Last resort: log it and answer 500 if nothing was sent, but never let it reach the event loop.
+      console.error('[gateway] request failed:', err);
+      if (!res.headersSent) json(res, 500, { error: 'internal error' });
+      else res.destroy();
+    }
   };
 }

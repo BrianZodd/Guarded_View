@@ -1,0 +1,1232 @@
+{
+  "synthetic": true,
+  "note": "Hand-written assessments for the engine replay. None is a measurement from a real device or camera; they prove the engine's decision for a given assessment, not how often a detector produces it. truth is what a correct system does in that situation, expect is what the engine does at the default thresholds (face 0.5, object 0.5). A case with thresholdGap is a documented place where the two differ. unauthorizedViewer marks a refusal-expected case in which an unauthorized viewer is present, the only cases NFR-07 counts.",
+  "defaults": {
+    "viewerId": "recipient",
+    "faceScoreThreshold": 0.5,
+    "objectScoreThreshold": 0.5
+  },
+  "cases": [
+    {
+      "id": "one-viewer-clear",
+      "situation": "1 authorised viewer",
+      "truth": "ALLOW",
+      "expect": "ALLOW",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.92,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "OK"
+      ]
+    },
+    {
+      "id": "one-viewer-at-threshold",
+      "situation": "1 authorised viewer",
+      "truth": "ALLOW",
+      "expect": "ALLOW",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.5,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "OK"
+      ]
+    },
+    {
+      "id": "two-people-both-clear",
+      "situation": "2 people",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": true,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.2,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            },
+            {
+              "score": 0.8,
+              "box": {
+                "x": 0.6,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "TOO_MANY_FACES"
+      ]
+    },
+    {
+      "id": "second-face-at-edge-above-threshold",
+      "situation": "2 people",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": true,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.3,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            },
+            {
+              "score": 0.55,
+              "box": {
+                "x": 0.85,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "TOO_MANY_FACES"
+      ]
+    },
+    {
+      "id": "nobody-in-frame",
+      "situation": "nobody",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": false,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "NO_FACE"
+      ]
+    },
+    {
+      "id": "camera-denied",
+      "situation": "camera denied",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": false,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "denied",
+          "faces": [],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "CAMERA_DENIED"
+      ]
+    },
+    {
+      "id": "camera-absent",
+      "situation": "camera absent",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": false,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "absent",
+          "faces": [],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "CAMERA_UNAVAILABLE"
+      ]
+    },
+    {
+      "id": "camera-obstructed",
+      "situation": "lens covered",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": false,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "obstructed",
+          "faces": [],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "CAMERA_UNAVAILABLE"
+      ]
+    },
+    {
+      "id": "camera-stale",
+      "situation": "camera stalled",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": false,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "stale",
+          "faces": [],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "CAMERA_UNAVAILABLE"
+      ]
+    },
+    {
+      "id": "second-face-below-threshold",
+      "situation": "2 people",
+      "truth": "DENY",
+      "expect": "ALLOW",
+      "unauthorizedViewer": true,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.3,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            },
+            {
+              "score": 0.45,
+              "box": {
+                "x": 0.85,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "OK"
+      ],
+      "thresholdGap": "A real second person the detector scored 0.45 is invisible at the 0.5 threshold: a false accept the engine cannot avoid. Stage R question 4 tunes this."
+    },
+    {
+      "id": "lone-viewer-below-threshold",
+      "situation": "1 authorised viewer",
+      "truth": "ALLOW",
+      "expect": "DENY",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.42,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "NO_FACE"
+      ],
+      "thresholdGap": "A real lone viewer scored 0.42 counts as no face: a false reject by design (fail closed)."
+    },
+    {
+      "id": "phone-absent-clear",
+      "situation": "1 authorised viewer, no phone",
+      "truth": "ALLOW",
+      "expect": "ALLOW",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          },
+          {
+            "type": "NO_EXT_RECORDING"
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "objects": {
+          "status": "ok",
+          "detections": [
+            {
+              "label": "laptop",
+              "score": 0.9
+            }
+          ]
+        }
+      },
+      "reasons": [
+        "OK",
+        "OK"
+      ]
+    },
+    {
+      "id": "phone-absent-nothing-detected",
+      "situation": "1 authorised viewer, no phone",
+      "truth": "ALLOW",
+      "expect": "ALLOW",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          },
+          {
+            "type": "NO_EXT_RECORDING"
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "objects": {
+          "status": "ok",
+          "detections": []
+        }
+      },
+      "reasons": [
+        "OK",
+        "OK"
+      ]
+    },
+    {
+      "id": "phone-absent-weak-detection",
+      "situation": "1 authorised viewer, no phone",
+      "truth": "ALLOW",
+      "expect": "ALLOW",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          },
+          {
+            "type": "NO_EXT_RECORDING"
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "objects": {
+          "status": "ok",
+          "detections": [
+            {
+              "label": "cell phone",
+              "score": 0.3
+            }
+          ]
+        }
+      },
+      "reasons": [
+        "OK",
+        "OK"
+      ]
+    },
+    {
+      "id": "phone-present",
+      "situation": "phone pointed at screen",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": false,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          },
+          {
+            "type": "NO_EXT_RECORDING"
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "objects": {
+          "status": "ok",
+          "detections": [
+            {
+              "label": "cell phone",
+              "score": 0.8
+            }
+          ]
+        }
+      },
+      "reasons": [
+        "OK",
+        "RECORDING_DEVICE"
+      ]
+    },
+    {
+      "id": "phone-present-at-threshold",
+      "situation": "phone pointed at screen",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": false,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          },
+          {
+            "type": "NO_EXT_RECORDING"
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "objects": {
+          "status": "ok",
+          "detections": [
+            {
+              "label": "cell phone",
+              "score": 0.5
+            }
+          ]
+        }
+      },
+      "reasons": [
+        "OK",
+        "RECORDING_DEVICE"
+      ]
+    },
+    {
+      "id": "phone-present-two-people",
+      "situation": "phone pointed at screen",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": true,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          },
+          {
+            "type": "NO_EXT_RECORDING"
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.2,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            },
+            {
+              "score": 0.8,
+              "box": {
+                "x": 0.6,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "objects": {
+          "status": "ok",
+          "detections": [
+            {
+              "label": "cell phone",
+              "score": 0.7
+            }
+          ]
+        }
+      },
+      "reasons": [
+        "TOO_MANY_FACES",
+        "RECORDING_DEVICE"
+      ]
+    },
+    {
+      "id": "object-check-unavailable",
+      "situation": "phone check unavailable",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": false,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NUM_VIEWERS",
+            "max": 1
+          },
+          {
+            "type": "NO_EXT_RECORDING"
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "objects": {
+          "status": "unavailable",
+          "detections": []
+        }
+      },
+      "reasons": [
+        "OK",
+        "RECORDING_CHECK_UNAVAILABLE"
+      ]
+    },
+    {
+      "id": "non-recipient-account",
+      "situation": "known non-recipient",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": true,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "ALLOW_PEOPLE",
+            "people": [
+              "alice"
+            ]
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "NOT_ALLOWED_PERSON"
+      ],
+      "viewerId": "mallory"
+    },
+    {
+      "id": "listed-recipient-account",
+      "situation": "1 authorised viewer",
+      "truth": "ALLOW",
+      "expect": "ALLOW",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "ALLOW_PEOPLE",
+            "people": [
+              "alice"
+            ]
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "OK"
+      ],
+      "viewerId": "alice"
+    },
+    {
+      "id": "denied-account",
+      "situation": "known non-recipient",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": true,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "DENY_PEOPLE",
+            "people": [
+              "mallory"
+            ]
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        }
+      },
+      "reasons": [
+        "DENIED_PERSON"
+      ],
+      "viewerId": "mallory"
+    },
+    {
+      "id": "display-extended",
+      "situation": "extended display",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": false,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NO_EXT_DISPLAY"
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "display": {
+          "status": "ok",
+          "isExtended": true,
+          "screens": [
+            {
+              "isInternal": true
+            },
+            {
+              "isInternal": false
+            }
+          ]
+        }
+      },
+      "reasons": [
+        "EXTERNAL_DISPLAY"
+      ]
+    },
+    {
+      "id": "display-single-internal",
+      "situation": "1 authorised viewer, one screen",
+      "truth": "ALLOW",
+      "expect": "ALLOW",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NO_EXT_DISPLAY"
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "display": {
+          "status": "ok",
+          "isExtended": false,
+          "screens": [
+            {
+              "isInternal": true
+            }
+          ]
+        }
+      },
+      "reasons": [
+        "OK"
+      ]
+    },
+    {
+      "id": "display-unsupported",
+      "situation": "display not checkable",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": false,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "NO_EXT_DISPLAY"
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "display": {
+          "status": "unsupported"
+        }
+      },
+      "reasons": [
+        "DISPLAY_UNKNOWN"
+      ]
+    },
+    {
+      "id": "location-inside",
+      "situation": "1 authorised viewer, inside fence",
+      "truth": "ALLOW",
+      "expect": "ALLOW",
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "ALLOWED_LOCATION",
+            "lat": 26.37,
+            "lon": -80.1,
+            "radiusM": 100
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "location": {
+          "status": "ok",
+          "lat": 26.37,
+          "lon": -80.1,
+          "accuracyM": 10
+        }
+      },
+      "reasons": [
+        "OK"
+      ]
+    },
+    {
+      "id": "location-far-outside",
+      "situation": "outside fence",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": false,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "ALLOWED_LOCATION",
+            "lat": 26.37,
+            "lon": -80.1,
+            "radiusM": 100
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "location": {
+          "status": "ok",
+          "lat": 26.4,
+          "lon": -80.1,
+          "accuracyM": 10
+        }
+      },
+      "reasons": [
+        "WRONG_LOCATION"
+      ]
+    },
+    {
+      "id": "location-fence-straddled",
+      "situation": "fence edge",
+      "truth": "DENY",
+      "expect": "DENY",
+      "unauthorizedViewer": false,
+      "restrictions": {
+        "version": 1,
+        "restrictions": [
+          {
+            "type": "ALLOWED_LOCATION",
+            "lat": 26.37,
+            "lon": -80.1,
+            "radiusM": 100
+          }
+        ]
+      },
+      "assessment": {
+        "at": 0,
+        "camera": {
+          "status": "ok",
+          "faces": [
+            {
+              "score": 0.9,
+              "box": {
+                "x": 0.4,
+                "y": 0.3,
+                "w": 0.2,
+                "h": 0.3
+              }
+            }
+          ],
+          "frame": {
+            "width": 640,
+            "height": 480
+          },
+          "inferenceMs": 12
+        },
+        "location": {
+          "status": "ok",
+          "lat": 26.3709,
+          "lon": -80.1,
+          "accuracyM": 50
+        }
+      },
+      "reasons": [
+        "WRONG_LOCATION"
+      ]
+    }
+  ]
+}
