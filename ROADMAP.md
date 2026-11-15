@@ -1,5 +1,28 @@
 # Guarded View — Roadmap
 
+## 2026-11-14 — Integration branch handoff (`brian/1.5.2-integration`, not pushed, no PR)
+
+- Committed through `21fe5b6` (core 212, web 273, server 55 tests, build and links green): SS2 object
+  detector and screen details; viewer-total and audit routes; full HTTP and push client; sign-in with
+  device keys, real server by default (`?demo=fake` is the labelled in-memory demo), sender prompt,
+  activity view; hook fixes (hidden page, RECORD_SA frame on device, DISPLAYED/CONCEALED); live arrival,
+  pending requests rebuilt from the audit log, session renewal; replay harness, `?demo=measure`,
+  `DEMO.md`, `npm run demo`. Includes Amaurys's `amaurys/12.4-12.7-updates-integration` by merge.
+- Checked live on one laptop, two browser origins, real server: register, send, concealed with the
+  camera denied, automatic permit request, sender removes, photo shows, withdraw conceals, activity
+  log, live inbox arrival. Not checked: any real camera, any phone, `npm run demo`, `?demo=measure`.
+- Interrupted by the usage limit: a server audit found two unauthenticated crashes (`push.ts` socket
+  with no error listener; unguarded `new URL` in `router.ts:122` and `push.ts:41`), the inbox returning
+  full ciphertext, an audit-log flood, unbounded challenge rows, `npm run demo` failing on a clean
+  checkout, and the fake accepting what the server rejects. A fix was in progress and may have left
+  **uncommitted, unreviewed** changes in the working tree: review or discard them, do not commit blind.
+  The key-path audit and the UI/docs audit did not finish. This file below and `TEST-RECORD.md` results
+  are not yet updated for the work above.
+- Brian's calls: permit requests are control-only (2026-10-04) against the 2026-09-06 summary/frame
+  decision, and the RECORD_SA authoring text still promises a picture; text content cannot be shown by
+  the viewer though it can be composed; permit responses are unsigned (server honesty, not cryptography);
+  NFR-17 measures 64% web against a 20% target.
+
 ## 2026-10-04 — Task 7/8 branch handoff (unmerged)
 
 - Completed: control-only notification and sender-response handlers, wrapped-key broker, real SS1
