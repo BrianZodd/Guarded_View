@@ -213,3 +213,20 @@ Not run, and so not recorded as passing: any real camera or face count in the in
 second physical device, `npm run demo` over TLS on the LAN, the `?demo=measure` screen in a browser, the
 Window Management permission prompt, and session expiry against a real expired token. M4's proof as the
 roadmap words it (a second physical device, concealing when a second person appears) is not met.
+
+## 2026-11-15 — Fergie: merged `main` re-checked, RECORD_SA finding closed in the M11/M14 suite
+
+Branch `fergie/m4-integration-record-sa` from `main` at `aaa04f7` (PR #17 merged). Run on Fergie's laptop
+from a clean `npm ci`, Node 22.23.4, no dev root CA, so the TLS test skips as on CI.
+
+| Scope | Evidence | Recorded result |
+|---|---|---|
+| Merged `main` before any change | `npm run typecheck`, `npm test` (core 249, web 323, server 81 passing and 1 skipped), `npm run build`; `node --test scripts/demo.test.mjs scripts/christopher/score-trials.test.mjs scripts/christopher/device-flow.test.mjs`: 5 pass | pass, 2026-11-15; matches Brian's counts without the certificate |
+| M11 and M14 on merged `main` | `web/src/ss3/contentOpensAndConceals.test.ts` unchanged from PR #13: 12 M11 and 11 M14 tests | pass, 2026-11-15 |
+| RECORD_SA finding of 2026-11-08 | Same file, new block "M4 follow-up": `FrameOnRequestAssessor` returns a frame only when the request sets `keepFrame`, as `ss2/browserAssessor.ts` does. With consent the viewer asks for a frame and the content opens (FR-05, FR-20, claim 11); with consent and the camera denied it conceals with only RECORD_SA unmet (FR-23, NFR-21); refused consent never asks for a frame and nothing opens (FR-06, NFR-24); a package without RECORD_SA never asks for one, even with consent (NFR-24) | pass, automated (4 tests) |
+| The new tests catch the fault | `useViewerSession.ts` temporarily set to `keepFrame: false` (the behaviour found on 2026-11-08): 2 of the 4 fail; set to `keepFrame: true`: the other 2 fail; restored: 27 of 27 pass | pass, 2026-11-15 |
+| After the change | `npm run check`: all typechecks, core 249, web 327, server 81 passing and 1 skipped, production build | pass, 2026-11-15 |
+
+The RECORD_SA note under "M14 status by restriction type" is now covered at the viewer level: a package
+under RECORD_SA opens with consent when SS2 keeps frames only on request. Still not run: RECORD_SA, M11 and
+M14 with a real webcam in the integrated app, and M4's second physical device with a second person.
