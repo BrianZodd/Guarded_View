@@ -57,6 +57,8 @@ export type {
   AuthVerifyRequest,
   KeyRefusal,
   KeyRefusalReason,
+  OpenPermitRequest,
+  PackageSummary,
   PermitResponse,
   PushMessage,
   SaSummary,
@@ -91,5 +93,5 @@ export {
 } from './crypto.ts';
 export type { EncryptedContent, DeviceKeys } from './crypto.ts';
 
-export { countAbove, observedOf, summarizeSamples, tallyTrials } from './measure.ts';
-export type { ConfusionTally, Expected, Observed, Rate, SampleSummary } from './measure.ts';
+export { TICK_MS, countAbove, observedOf, summarizeSamples, tallyTrials } from './measure.ts';
+export type { ConfusionTally, Expected, LabelledTrial, Observed, Rate, SampleSummary, SituationTally } from './measure.ts';

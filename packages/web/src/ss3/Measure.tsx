@@ -11,7 +11,7 @@ import {
 } from '@guarded-view/core';
 import { createBrowserAssessor, type BrowserAssessor } from '../ss2/browserAssessor.ts';
 import {
-  SITUATIONS, expectedFor, line, recordText, summarize, toCsv, toJson,
+  SITUATIONS, RATE_RULE, expectedFor, line, pct, recordText, situationLines, summarize, toCsv, toJson,
   type Meta, type SituationId, type TickRecord,
 } from './measureReport.ts';
 import { DEFAULT_FACE_THRESHOLD, DEFAULT_OBJECT_THRESHOLD, TICK_MS } from './useViewerSession.ts';
@@ -22,8 +22,6 @@ import { DEFAULT_FACE_THRESHOLD, DEFAULT_OBJECT_THRESHOLD, TICK_MS } from './use
  * for no frame (keepFrame is false), so nothing here can leave the device (invariants 3, 4).
  * It does not decrypt: "VISIBLE" is the state machine's answer, not a rendered photo.
  */
-
-const fmt = (n: number | null): string => (n === null ? '-' : String(Math.round(n * 10) / 10));
 
 function download(name: string, mime: string, text: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: mime }));
@@ -53,6 +51,9 @@ export function Measure() {
   const situationRef = useRef<SituationId>('settling');
   const changeMark = useRef<number | null>(null);
   const restoreMark = useRef<number | null>(null);
+  // Tick numbers and the clock origin run on across Stop and Start, so one export never repeats an id.
+  const tickCount = useRef(0);
+  const origin = useRef<number | null>(null);
 
   useEffect(() => { situationRef.current = situation; }, [situation]);
   useEffect(() => () => void assessorRef.current?.stop(), []);
@@ -68,19 +69,20 @@ export function Measure() {
       restrictions: [{ type: 'NUM_VIEWERS', max: 1 }, ...(withPhone ? [{ type: 'NO_EXT_RECORDING' as const }] : [])],
     };
     const req: AssessmentRequest = { needLocation: false, needDisplay: false, needObjects: withPhone, keepFrame: false };
-    const runStart = performance.now();
+    origin.current ??= performance.now();
+    const runStart = origin.current;
     let lastStart: number | null = null;
     let tally = startTally(0);
     let current: ViewerState = 'CONCEALED';
-    let n = 0;
 
     // Same shape as useViewerSession: one tick after another, the next scheduled when this one ends.
     const tick = async (): Promise<void> => {
       const startedAt = performance.now();
       const gapMs = lastStart === null ? null : startedAt - lastStart;
       lastStart = startedAt;
-      n += 1;
-      const base = { n, situation: situationRef.current, startMs: startedAt - runStart, gapMs };
+      tickCount.current += 1;
+      const situationNow = situationRef.current;
+      const base = { n: tickCount.current, situation: situationNow, expected: expectedFor(situationNow, withPhone), startMs: startedAt - runStart, gapMs };
       let rec: TickRecord;
       try {
         const sa = await assessor.assess(req);
@@ -128,7 +130,7 @@ export function Measure() {
     };
     void tick();
     return () => { cancelled = true; clearTimeout(timer); };
-    // The restriction set and thresholds are locked while running, so they are read once per run.
+    // Settings are locked until results are cleared, so every tick shares one configuration.
   }, [phase, withPhone, faceThreshold, objectThreshold]);
 
   async function start(): Promise<void> {
@@ -154,6 +156,8 @@ export function Measure() {
 
   function clearRun(): void {
     setTicks([]);
+    tickCount.current = 0;
+    origin.current = null;
     changeMark.current = null;
     restoreMark.current = null;
   }
@@ -169,7 +173,8 @@ export function Measure() {
   const today = new Date().toISOString().slice(0, 10);
   const text = useMemo(() => recordText(meta, ticks, today), [ticks, runKind, build, device, withPhone, faceThreshold, objectThreshold]);
   const running = phase === 'running';
-  const labelled = ticks.filter((t) => expectedFor(t.situation) !== null).length;
+  const locked = running || phase === 'starting' || ticks.length > 0;
+  const labelled = ticks.filter((t) => t.expected !== null).length;
 
   async function copyText(): Promise<void> {
     try {
@@ -192,22 +197,22 @@ export function Measure() {
         <strong>Run</strong>
         <p>
           <label>Run type{' '}
-            <select value={runKind} disabled={running} onChange={(e) => setRunKind(e.target.value === 'validation' ? 'validation' : 'calibration')}>
+            <select value={runKind} disabled={locked} onChange={(e) => setRunKind(e.target.value === 'validation' ? 'validation' : 'calibration')}>
               <option value="calibration">calibration (tuning thresholds)</option>
               <option value="validation">validation (held-out, thresholds fixed)</option>
             </select>
           </label>
         </p>
-        <p><label>Device model <input value={device} onChange={(e) => setDevice(e.target.value)} placeholder="as written on the phone or laptop" /></label></p>
-        <p><label>Build or commit <input value={build} onChange={(e) => setBuild(e.target.value)} placeholder="short commit id" /></label></p>
+        <p><label>Device model <input value={device} disabled={locked} onChange={(e) => setDevice(e.target.value)} placeholder="as written on the phone or laptop" /></label></p>
+        <p><label>Build or commit <input value={build} disabled={locked} onChange={(e) => setBuild(e.target.value)} placeholder="short commit id" /></label></p>
         <p>
-          <label><input type="checkbox" checked={withPhone} disabled={running} onChange={(e) => setWithPhone(e.target.checked)} />{' '}
+          <label><input type="checkbox" checked={withPhone} disabled={locked} onChange={(e) => setWithPhone(e.target.checked)} />{' '}
             Add NO_EXT_RECORDING (runs the object detector as well)</label>
         </p>
         <p>
-          <label>Face threshold <input type="number" min={0} max={1} step={0.05} value={faceThreshold} disabled={running}
+          <label>Face threshold <input type="number" min={0} max={1} step={0.05} value={faceThreshold} disabled={locked}
             onChange={(e) => setFaceThreshold(Number(e.target.value))} style={{ width: '5rem' }} /></label>{' '}
-          <label>Object threshold <input type="number" min={0} max={1} step={0.05} value={objectThreshold} disabled={running}
+          <label>Object threshold <input type="number" min={0} max={1} step={0.05} value={objectThreshold} disabled={locked}
             onChange={(e) => setObjectThreshold(Number(e.target.value))} style={{ width: '5rem' }} /></label>
         </p>
         {!running ? (
@@ -216,6 +221,7 @@ export function Measure() {
           <button onClick={stop}>Stop</button>
         )}{' '}
         <button onClick={clearRun} disabled={running || ticks.length === 0}>Clear results</button>
+        {ticks.length > 0 && !running && <p>Settings are locked while results exist so an export describes one configuration. Clear results to change them.</p>}
         {error && <p className="bad">{error}</p>}
         <video ref={videoRef} playsInline muted hidden={phase === 'idle'} style={{ maxHeight: '10rem' }} />
       </section>
@@ -241,7 +247,7 @@ export function Measure() {
           <tbody>
             <tr><td>{line('Inference ms', summary.inferenceMs)}</td></tr>
             <tr><td>{line('Decision latency ms', summary.decisionMs)}</td></tr>
-            <tr><td>decisions within 2000 ms: {summary.decisionsWithin2s.numerator}/{summary.decisionsWithin2s.denominator}</td></tr>
+            <tr><td>decisions within 2000 ms: {pct(summary.decisionsWithin2s)} of all ticks (a tick that threw counts as not within)</td></tr>
             <tr><td>{line('Tick gap ms', summary.gapMs)}</td></tr>
             <tr><td>gaps over 3000 ms: {summary.gapsAbove3s}</td></tr>
             <tr><td>{line('Assessment start to conceal ms', summary.concealMs)}</td></tr>
@@ -254,23 +260,15 @@ export function Measure() {
 
       <section className="card">
         <strong>Decision against the true situation (NFR-07, NFR-08)</strong>
-        <table>
-          <thead><tr><td>situation</td><td>ALLOW</td><td>DENY</td><td>UNKNOWN</td></tr></thead>
-          <tbody>
-            {SITUATIONS.filter((s) => s.expected !== null).map((s) => {
-              const row = summary.bySituation[s.id];
-              return <tr key={s.id}><td>{s.text}</td><td>{row?.ALLOW ?? 0}</td><td>{row?.DENY ?? 0}</td><td>{row?.UNKNOWN ?? 0}</td></tr>;
-            })}
-          </tbody>
-        </table>
+        <ul>
+          {situationLines(summary.confusion).map((l) => <li key={l}>{l}</li>)}
+        </ul>
         <p>
-          False accept {summary.confusion.falseAccept.numerator}/{summary.confusion.falseAccept.denominator}
-          {summary.confusion.falseAccept.percent !== null && ` (${fmt(summary.confusion.falseAccept.percent)}%)`}
-          {' · '}false reject {summary.confusion.falseReject.numerator}/{summary.confusion.falseReject.denominator}
-          {summary.confusion.falseReject.percent !== null && ` (${fmt(summary.confusion.falseReject.percent)}%)`}
-          {' '}(UNKNOWN counts as a reject; ticks are not independent, so these are observed rates, not proof).
+          NFR-07 false accept {pct(summary.confusion.falseAccept)}
+          {' · '}NFR-08 false reject {pct(summary.confusion.falseReject)} ({summary.confusion.falseRejectErrored} of them ticks that threw)
         </p>
-        {summary.errors > 0 && <p className="bad">{summary.errors} tick(s) failed and concealed; they are not in the table.</p>}
+        <p>{RATE_RULE}</p>
+        {summary.errors > 0 && <p className="bad">{summary.errors} tick(s) threw and concealed.</p>}
       </section>
 
       <section className="card">

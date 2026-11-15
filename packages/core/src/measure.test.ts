@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countAbove, observedOf, summarizeSamples, tallyTrials } from './measure.ts';
+import { TICK_MS, countAbove, observedOf, summarizeSamples, tallyTrials } from './measure.ts';
 import type { AccessDecision } from './decision.ts';
 
 const decision = (allow: boolean, statuses: Array<'SATISFIED' | 'UNSATISFIED' | 'UNKNOWN'>): AccessDecision => ({
@@ -26,15 +26,34 @@ describe('measurement arithmetic (NFR-01, NFR-02, NFR-07, NFR-08)', () => {
     expect(observedOf(decision(false, []))).toBe('UNKNOWN');
   });
 
-  it('NFR-07, NFR-08: UNKNOWN in a legitimate situation is a false reject; any allow in a refused one is a false accept', () => {
+  it('NFR-08: UNKNOWN and an errored tick in a legitimate situation are false rejects', () => {
     const t = tallyTrials([
-      { expected: 'ALLOW', observed: 'ALLOW' }, { expected: 'ALLOW', observed: 'UNKNOWN' },
-      { expected: 'ALLOW', observed: 'DENY' }, { expected: 'ALLOW', observed: 'ALLOW' },
-      { expected: 'DENY', observed: 'ALLOW' }, { expected: 'DENY', observed: 'DENY' }, { expected: 'DENY', observed: 'UNKNOWN' },
+      { situation: 'one', expected: 'ALLOW', observed: 'ALLOW' }, { situation: 'one', expected: 'ALLOW', observed: 'UNKNOWN' },
+      { situation: 'one', expected: 'ALLOW', observed: 'DENY' }, { situation: 'one', expected: 'ALLOW', observed: 'ALLOW' },
+      { situation: 'one', expected: 'ALLOW', observed: 'UNKNOWN', errored: true },
     ]);
-    expect(t.falseReject).toEqual({ numerator: 2, denominator: 4, percent: 50 });
-    expect(t.falseAccept.numerator).toBe(1);
-    expect(t.falseAccept.denominator).toBe(3);
+    expect(t.falseReject).toEqual({ numerator: 3, denominator: 5, percent: 60 });
+    expect(t.falseRejectErrored).toBe(1);
+    expect(t.bySituation[0]?.errored).toBe(1);
+  });
+
+  it('NFR-07: only refusal situations with an unauthorized viewer present enter the headline; the rest are per situation', () => {
+    const trials = [
+      ...Array.from({ length: 4 }, () => ({ situation: 'two', expected: 'DENY' as const, observed: 'DENY' as const, unauthorizedViewer: true })),
+      { situation: 'two', expected: 'DENY' as const, observed: 'ALLOW' as const, unauthorizedViewer: true },
+      ...Array.from({ length: 95 }, () => ({ situation: 'nobody', expected: 'DENY' as const, observed: 'DENY' as const })),
+      { situation: 'two', expected: 'DENY' as const, observed: 'UNKNOWN' as const, unauthorizedViewer: true, errored: true },
+    ];
+    const t = tallyTrials(trials);
+    expect(t.falseAccept).toEqual({ numerator: 1, denominator: 5, percent: 20 });
+    expect(t.falseAcceptSituations).toEqual(['two']);
+    const nobody = t.bySituation.find((r) => r.situation === 'nobody');
+    expect(nobody?.wrong).toEqual({ numerator: 0, denominator: 95, percent: 0 });
+    expect(t.bySituation.find((r) => r.situation === 'two')?.errored).toBe(1);
     expect(tallyTrials([]).falseAccept.percent).toBeNull();
+  });
+
+  it('the core tick interval is inside the NFR-02 and NFR-10 ceilings', () => {
+    expect(TICK_MS).toBeLessThanOrEqual(3000);
   });
 });
