@@ -284,11 +284,17 @@ describe('the real client (Stage 8)', () => {
       { status: 200, body: { ...VIEW, permit: { decision: 'REMOVE', remove: ['MADE_UP'] } } },
       { status: 200, body: { ...VIEW, viewerTotal: -1 } },
       { status: 200, body: { ...VIEW, permit: { decision: 'DENY' } } },
+      { status: 200, body: { ...VIEW, permit: { decision: 'DENY' }, permitSeq: -1 } },
+      { status: 200, body: { ...VIEW, permit: { decision: 'DENY' }, permitSeq: 2 } },
     ]);
     expect((await failure(api.inbox())).status).toBe(502);
     expect((await failure(api.getPackage(PKG.id))).status).toBe(502);
     expect((await failure(api.getPackage(PKG.id))).status).toBe(502);
-    expect((await api.getPackage(PKG.id)).permit).toEqual({ decision: 'DENY' });
+    // A permit the device cannot order against the answers it hears is not one it may apply.
+    expect((await failure(api.getPackage(PKG.id))).status).toBe(502);
+    expect((await failure(api.getPackage(PKG.id))).status).toBe(502);
+    const view = await api.getPackage(PKG.id);
+    expect([view.permit, view.permitSeq]).toEqual([{ decision: 'DENY' }, 2]);
   });
 
   it('NFR-19: refusals on the recipient and sender calls are in plain words', async () => {
@@ -315,18 +321,22 @@ describe('the real client (Stage 8)', () => {
     expect(status).toEqual([true]);
 
     socket.emit({ channel: 'recipient', packageId: 'p', revoked: true });
-    socket.emit({ channel: 'recipient', packageId: 'p', permit: { decision: 'DENY' } });
+    socket.emit({ channel: 'recipient', packageId: 'p', permit: { decision: 'DENY' }, seq: 3 });
     socket.emit({ channel: 'recipient', packageId: 'p', arrived: true });
     socket.emit({ channel: 'recipient', packageId: 'p', arrived: false });
     socket.emit({ channel: 'source', packageId: 'p', event: { kind: 'CONCEALED', at: 3, viewerId: 'brian', unmet: ['NUM_VIEWERS'] } });
     // Junk, an unknown channel, a permit with an invalid type, an event without its unmet set: all dropped.
     socket.emit('not json');
     socket.emit({ channel: 'other', packageId: 'p' });
-    socket.emit({ channel: 'recipient', packageId: 'p', permit: { decision: 'REMOVE', remove: ['MADE_UP'] } });
+    socket.emit({ channel: 'recipient', packageId: 'p', permit: { decision: 'REMOVE', remove: ['MADE_UP'] }, seq: 4 });
     socket.emit({ channel: 'source', packageId: 'p', event: { kind: 'REFUSED', at: 3, viewerId: 'brian' } });
+    // An answer without the server's count cannot be ordered, so it is dropped too.
+    socket.emit({ channel: 'recipient', packageId: 'p', permit: { decision: 'DENY' } });
+    socket.emit({ channel: 'recipient', packageId: 'p', permit: { decision: 'DENY' }, seq: 0 });
+    socket.emit({ channel: 'recipient', packageId: 'p', permit: { decision: 'DENY' }, seq: 1.5 });
     expect(heard).toEqual([
       { channel: 'recipient', packageId: 'p', revoked: true },
-      { channel: 'recipient', packageId: 'p', permit: { decision: 'DENY' } },
+      { channel: 'recipient', packageId: 'p', permit: { decision: 'DENY' }, seq: 3 },
       { channel: 'recipient', packageId: 'p', arrived: true },
       { channel: 'source', packageId: 'p', event: { kind: 'CONCEALED', at: 3, viewerId: 'brian', unmet: ['NUM_VIEWERS'] } },
     ]);
@@ -379,6 +389,64 @@ describe('the real client (Stage 8)', () => {
     const before = sent.length;
     expect((await failure(api.users())).status).toBe(401);
     expect(sent).toHaveLength(before);
+  });
+
+  it('patent 728, NFR-23: a permit request reaches the sender with its summary and its one frame, and only well-formed ones', async () => {
+    const { api } = await signedIn();
+    const heard: PushMessage[] = [];
+    api.connect((m) => heard.push(m));
+    const socket = FakeSocket.all[0]!;
+    socket.emit(HELLO);
+    const summary = { at: 1, faceCount: 2, topScore: 0.9 };
+    const event = { kind: 'PERMIT_REQUEST', at: 3, viewerId: 'brian', unmet: ['NUM_VIEWERS'], summary };
+    socket.emit({ channel: 'source', packageId: 'p', event });
+    socket.emit({ channel: 'source', packageId: 'p', event: { ...event, frameJpeg: '_9j_AAAA' } });
+    // No summary, a bad summary or a bad frame: dropped.
+    const { summary: _gone, ...bare } = event;
+    socket.emit({ channel: 'source', packageId: 'p', event: bare });
+    socket.emit({ channel: 'source', packageId: 'p', event: { ...event, summary: { ...summary, boxes: [] } } });
+    socket.emit({ channel: 'source', packageId: 'p', event: { ...event, frameJpeg: 'sensitive' } });
+    // A refusal is control-only: a summary riding on one is not passed on.
+    socket.emit({ channel: 'source', packageId: 'p', event: { kind: 'REFUSED', at: 3, viewerId: 'brian', unmet: ['NUM_VIEWERS'], summary } });
+    expect(heard.map((m) => (m.channel === 'source' ? [m.event.kind, 'summary' in m.event, 'frameJpeg' in m.event] : null))).toEqual([
+      ['PERMIT_REQUEST', true, false], ['PERMIT_REQUEST', true, true], ['REFUSED', false, false],
+    ]);
+  });
+
+  it('NFR-22: a push socket that drops after the token expired signals the lost session instead of stopping quietly', async () => {
+    let lost = 0;
+    const { fetch } = scriptedFetch([{ status: 200, body: { nonce: 'n1' } }, { status: 200, body: { token: 't1', expiresAt: Date.now() + 60 }, }]);
+    const api = createApiClient(BASE, fetch, {
+      webSocket: FakeSocket as unknown as typeof WebSocket, reconnectDelaysMs: [1], onSessionLost: () => { lost += 1; },
+    });
+    await api.login('brian', sign);
+    const status: boolean[] = [];
+    api.connect(() => {}, (up) => status.push(up));
+    FakeSocket.all[0]!.emit(HELLO);
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    // An ordinary close, not 4401: the client itself knows the login has run out.
+    FakeSocket.all[0]!.drop(1006);
+    await until(() => lost > 0);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(lost).toBe(1);
+    expect(status).toEqual([true, false]);
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it('NFR-22: a reconnect that finds the login expired signals the lost session too', async () => {
+    let lost = 0;
+    const { fetch } = scriptedFetch([{ status: 200, body: { nonce: 'n1' } }, { status: 200, body: { token: 't1', expiresAt: Date.now() + 60 } }]);
+    const api = createApiClient(BASE, fetch, {
+      webSocket: FakeSocket as unknown as typeof WebSocket, reconnectDelaysMs: [120], onSessionLost: () => { lost += 1; },
+    });
+    await api.login('brian', sign);
+    api.connect(() => {});
+    FakeSocket.all[0]!.emit(HELLO);
+    // The token is still good when the socket drops; it has run out by the time the retry fires.
+    FakeSocket.all[0]!.drop(1006);
+    await until(() => lost > 0);
+    expect(lost).toBe(1);
+    expect(FakeSocket.all).toHaveLength(1);
   });
 
   it('connect without a login opens nothing and says so', () => {

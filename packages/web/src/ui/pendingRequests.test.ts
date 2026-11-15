@@ -39,6 +39,15 @@ describe('restoreRequests (FR-25)', () => {
     expect(await restoreRequests(api(request('bad', 'brian', 1), request('p1', 'brian', 2)), throwing)).toBe(1);
   });
 
+  it('FR-25: a request the server no longer lists as open (answered or withdrawn elsewhere) leaves the list', async () => {
+    const s = sources();
+    s.receive({ channel: 'source', packageId: 'p1', event: { kind: 'PERMIT_REQUEST', at: 1, viewerId: 'brian', unmet: ['NUM_VIEWERS'] } });
+    s.receive({ channel: 'source', packageId: 'p1', event: { kind: 'PERMIT_REQUEST', at: 2, viewerId: 'fergie', unmet: ['NUM_VIEWERS'] } });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await restoreRequests(api(request('p1', 'fergie', 2)), s);
+    expect(s.list().map((r) => r.viewerId)).toEqual(['fergie']);
+  });
+
   it('a failed read leaves the controller as it was and rejects', async () => {
     const s = sources();
     await expect(restoreRequests({ openRequests: async () => { throw new Error('offline'); } }, s)).rejects.toThrow();

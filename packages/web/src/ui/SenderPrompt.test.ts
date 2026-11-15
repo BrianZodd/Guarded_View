@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { PermitResponse, ProtectedPackage, RestrictionSet } from '@guarded-view/core';
 import { createFakeServer, type FakeServer } from '../api.fake.ts';
+import { ApiError } from '../api.http.ts';
 import { createSourceRequests, type SourceRequest } from '../ss1/sourceRequests.ts';
 import { Audit } from './Audit.tsx';
 import { auditDetail } from './auditText.ts';
@@ -43,10 +44,13 @@ async function click(label: string): Promise<void> {
   await act(async () => { button(label).click(); });
 }
 
-async function render(respond: (p: string, v: string, permit: PermitResponse) => Promise<void>, withdrawn: string[] = []): Promise<void> {
+async function render(
+  respond: (p: string, v: string, permit: PermitResponse) => Promise<void>, withdrawn: string[] = [],
+  requests: SourceRequest[] = [request], onGone: () => void = () => {},
+): Promise<void> {
   const api = server.as('amaurys');
   await act(async () => {
-    root.render(createElement(SenderPrompt, { api, self: 'amaurys', requests: [request], respond, onWithdrawn: (id: string) => { withdrawn.push(id); } }));
+    root.render(createElement(SenderPrompt, { api, self: 'amaurys', requests, respond, onWithdrawn: (id: string) => { withdrawn.push(id); }, onGone }));
   });
 }
 
@@ -100,6 +104,49 @@ describe('sender permit prompt (FR-25)', () => {
   });
 });
 
+describe('sender permit prompt: the situation (patent 730, FR-25, invariant 4)', () => {
+  const summary = { at: 5, faceCount: 2, topScore: 0.9, location: { status: 'ok' as const, lat: 26.37, lon: -80.1, accuracyM: 12 }, displayExtended: true };
+
+  it('shows the summary in plain words and the one picture when it came with the request', async () => {
+    await server.as('amaurys').send(pkg);
+    await render(async () => {}, [], [{ ...request, summary, frameJpeg: '_9j_AAAA' }]);
+    expect(container.textContent).toContain('2 faces were in view of their camera.');
+    expect(container.textContent).toContain('Their device put them at 26.37000, -80.10000, give or take 12 m.');
+    expect(container.textContent).toContain('More than one screen is connected to their device.');
+    const picture = container.querySelector('img');
+    expect(picture?.getAttribute('src')).toBe('data:image/jpeg;base64,/9j/AAAA');
+    expect(container.textContent).not.toContain('not kept');
+  });
+
+  it('shows no picture when none came, and says plainly that a rebuilt request lost its details', async () => {
+    await server.as('amaurys').send(pkg);
+    await render(async () => {}, [], [{ ...request, summary }]);
+    expect(container.querySelector('img')).toBeNull();
+    await render(async () => {}, [], [request]);
+    expect(container.textContent).toContain('sent while you were offline and are not kept');
+    expect(container.textContent).not.toContain('faces were in view');
+  });
+
+  it('the picture is gone from the screen once the request is no longer listed', async () => {
+    await server.as('amaurys').send(pkg);
+    await render(async () => {}, [], [{ ...request, summary, frameJpeg: '_9j_AAAA' }]);
+    expect(container.querySelector('img')).not.toBeNull();
+    await render(async () => {}, [], []);
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.innerHTML).not.toContain('base64');
+  });
+});
+
+describe('sender permit prompt: a request the server no longer holds open (FR-25)', () => {
+  it('a 409 on the answer (the package was withdrawn elsewhere) asks the shell to re-read the open requests', async () => {
+    await server.as('amaurys').send(pkg);
+    let gone = 0;
+    await render(async () => { throw new ApiError(409, 'The sender withdrew this.'); }, [], [request], () => { gone += 1; });
+    await click('Keep it locked');
+    expect(gone).toBe(1);
+  });
+});
+
 describe('push hub', () => {
   it('opens one real connection for any number of subscribers, tells newcomers the status, and stops on close', async () => {
     const api = server.as('brian');
@@ -130,7 +177,7 @@ describe('audit view (FR-17, NFR-12)', () => {
   it('lists the record newest first, with package title and plain detail', async () => {
     await server.as('amaurys').send(pkg);
     await server.as('brian').requestKey('p1');
-    await server.as('brian').sendEvent('p1', { kind: 'PERMIT_REQUEST', at: 1, viewerId: 'brian', unmet: ['NUM_VIEWERS'] });
+    await server.as('brian').sendEvent('p1', { kind: 'PERMIT_REQUEST', at: 1, viewerId: 'brian', unmet: ['NUM_VIEWERS'], summary: { at: 1, faceCount: 2, topScore: 0.9 } });
     await server.as('amaurys').respondPermit('p1', 'brian', { decision: 'DENY' });
     await act(async () => { root.render(createElement(Audit, { api: server.as('amaurys') })); });
     const rows = [...container.querySelectorAll('li')].map((li) => li.textContent ?? '');

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
-  RestrictionValidationError, parseRestrictionSet, restrictionDigest,
+  RestrictionValidationError, composePermit, parseRestrictionSet, restrictionDigest,
   type PackageSummary, type PackageView, type PermitResponse, type ProtectedPackage, type RestrictionSet,
 } from '@guarded-view/core';
 import { writeAudit } from './audit.ts';
@@ -140,14 +140,15 @@ interface PackageRow {
   revoked_at: number | null;
   /** null when the asking account is not a recipient. */
   viewer_total: number | null;
-  /** The sender's latest answer to this account's permit request; null if none (or not a recipient). */
+  /** The permit in force after the sender's answers to this account; null if none (or not a recipient). */
   permit_json: string | null;
+  permit_seq: number | null;
 }
 
 // The package, plus the asker's own running viewer total (patent (2)) when they are a recipient.
 const SELECT_FOR_ACCOUNT = `
   SELECT p.id, p.sender_id, p.created_at, p.content_type, p.title, p.restrictions_json, p.restriction_digest,
-         p.iv, p.ciphertext, p.revoked_at, r.viewer_total, r.permit_json
+         p.iv, p.ciphertext, p.revoked_at, r.viewer_total, r.permit_json, r.permit_seq
   FROM packages p
   LEFT JOIN package_recipients r ON r.package_id = p.id AND r.recipient_id = ?`;
 
@@ -167,7 +168,10 @@ function toView(row: PackageRow): PackageView {
     viewerTotal: row.viewer_total ?? 0,
   };
   // Only the asking account's own delivery row is joined, so no one ever sees another reader's answer.
-  if (row.permit_json !== null) view.permit = JSON.parse(row.permit_json) as PermitResponse;
+  if (row.permit_json !== null) {
+    view.permit = JSON.parse(row.permit_json) as PermitResponse;
+    view.permitSeq = Number(row.permit_seq ?? 0);
+  }
   return view;
 }
 
@@ -233,14 +237,21 @@ export function revokePackage(
 }
 
 /**
- * WBS 12.4, the update half: keep the sender's latest answer for one recipient, replacing any earlier
- * one, so it reaches that recipient on their next fetch even if they were offline when it was pushed.
- * The server stores the answer; it never applies or evaluates it (invariant 6).
+ * WBS 12.4, the update half: fold the sender's answer into the permit in force for one recipient and
+ * count it, so the permit reaches that recipient on their next fetch even if they were offline when it
+ * was pushed. `composePermit` is the function the device applies to a pushed answer. The server stores
+ * the permit; it never applies or evaluates it (invariant 6). Returns the answer's number, or null
+ * when the account is not a recipient.
  */
-export function recordPermit(db: DatabaseSync, packageId: string, recipientId: string, permit: PermitResponse): boolean {
-  const result = db.prepare('UPDATE package_recipients SET permit_json = ? WHERE package_id = ? AND recipient_id = ?')
-    .run(JSON.stringify(permit), packageId, recipientId);
-  return Number(result.changes) === 1;
+export function recordPermit(db: DatabaseSync, packageId: string, recipientId: string, permit: PermitResponse): number | null {
+  const row = db.prepare('SELECT permit_json, permit_seq FROM package_recipients WHERE package_id = ? AND recipient_id = ?')
+    .get(packageId, recipientId) as { permit_json: string | null; permit_seq: number } | undefined;
+  if (!row) return null;
+  const held = row.permit_json === null ? null : JSON.parse(row.permit_json) as PermitResponse;
+  const seq = Number(row.permit_seq) + 1;
+  db.prepare('UPDATE package_recipients SET permit_json = ?, permit_seq = ? WHERE package_id = ? AND recipient_id = ?')
+    .run(JSON.stringify(composePermit(held, permit)), seq, packageId, recipientId);
+  return seq;
 }
 
 /** POST /api/packages (token): 201 { id }, 409 for a reused id, 400 for anything malformed, 403 for someone else's name, 429 for a full inbox. */

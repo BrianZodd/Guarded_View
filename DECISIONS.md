@@ -262,3 +262,73 @@ Chrome's camera setting.
 - Conceal overwrites the owned plaintext array and revokes its Blob URL; disarm also drops the key
   reference. JavaScript cannot guarantee zeroization of browser-managed CryptoKey or Blob memory.
   FR-07 platform-keystore completion and guaranteed zeroization are not claimed.
+
+## 2026-11-14 — The sender's answers compose into one permit in force
+
+A sender can answer one permit request more than once, and until now each answer replaced the last: a
+REMOVE was applied to the original set instead of to the set the sender had just written, a DENY after
+a REPLACE stored the denial and a reopen went back to the original, and REMOVE of one type then another
+brought the first back. The device and the server also disagreed, because the device kept the last
+answer it heard while the server kept the last answer it stored. A sender who tightened a package and
+then relaxed one rule could end up looser than the original, which is the wrong way to fail.
+
+One function in core, `composePermit`, now gives the permit in force from the one before it and the new
+answer. A REPLACE is the new set. A REMOVE takes types out of a previous replacement, adds to a previous
+removal, and otherwise stands alone. A DENY leaves a previous replacement in force, since a denial must
+never loosen what the sender tightened, and otherwise withdraws earlier removals so the original set
+applies. The server stores the result when an answer arrives and the device applies the same function to
+a pushed answer, so a re-read of the package equals what the live path produced. `effectiveRestrictions`
+is unchanged.
+
+Answers are numbered by the server per package and recipient, carried in the push and in the package
+view. The device applies an answer only if its number is the next one, ignores an older one, and re-reads
+the package when a number is skipped, so a slow read after a reconnect can no longer put an older
+permit over a newer push. The state machine events still follow the answer that just arrived: a denial
+conceals, anything else is a grant. A denial that arrives while the permit request is still being sent
+now leaves the viewer concealed instead of awaiting.
+
+## 2026-11-14 — Permit requests carry the summary and, under RECORD_SA with consent, one frame
+
+The 2026-09-06 decision is now implemented, and it supersedes the control-only variant of 2026-10-04.
+The consent screen promised the recipient a picture and the sender prompt promised a summary, but the
+request carried control fields only and the server refused anything more, so neither was ever sent.
+Pending the project lead's confirmation (the 2026-09-06 decision was itself to be confirmed with the
+sponsor).
+
+Every `PERMIT_REQUEST` carries the structured `SaSummary` built from the assessment that produced the
+refusal. It also carries one low-resolution JPEG, base64url, only when the effective restriction set
+holds RECORD_SA and the recipient consented at open time (CLAUDE.md invariant 4, patent step 728). The
+frame goes into that one request and is not kept in state, in a store, in a log or in the audit ring.
+`REFUSED`, `DISPLAYED` and `CONCEALED` stay control-only. The server checks the exact keys, the ranges
+of the summary and that a frame is a JPEG of at most 32 KiB, which is generous for a 160 px picture at
+quality 0.5, and accepts a frame only when the recipient's effective set, the package's stored set with
+the sender's stored permit applied, contains RECORD_SA. That is a check of the message against stored
+data, not an access decision. It routes the event to the sender only and writes the audit row from the
+control fields alone, so neither the summary nor the frame is stored.
+
+A request rebuilt from the audit log after the sender was offline therefore has no summary or frame,
+and the sender prompt says that plainly. The picture is held in memory in the pending request and goes
+when the request is answered, replaced or cleared. A sender's answer that first brings RECORD_SA into
+the effective set makes the viewer ask the recipient before anything is shown; until they answer, the
+content stays concealed and no request is sent on that account.
+
+## 2026-11-14 — An assessment that never finishes conceals
+
+The tick loop waits for each assessment before it schedules the next, so one that never settled, such as
+a location check waiting on a permission prompt left open, left content on screen with nothing to
+re-check it. An assessment that has produced nothing 3000 ms after it began, the NFR-02 ceiling, now
+conceals; the loop keeps ticking and a result that arrives late is dropped, not evaluated. In the worst
+case a stalled assessment leaves content resting on a decision up to TICK_MS plus 3000 ms old, 5 s;
+holding it to a strict 3 s would need a 1 s bound and would conceal on a slow phone, since NFR-01 allows a
+decision up to 2 s. The location check has its own 6000 ms bound that counts prompt time.
+
+## 2026-11-14 — With the push link down, open content stays under the local checks
+
+NFR-22 says "Conceal when offline and a check cannot be performed locally", and every check runs on the
+device, so being offline never skips one. FR-24 says "Sender can revoke access to delivered content" and
+sets no time. So content already open stays open under the same checks while the link is down, and a
+withdrawal or an answer from the sender takes effect when the connection returns, when the device reads
+the package again. The screen now says exactly that; it used to say nothing is shown until the answer
+arrives, which was not true. Concealing on every lost link was the other reading and was not taken,
+because no requirement asks for it. Separately, a login that runs out while the socket is down now counts
+as a lost session, which renews it and conceals the viewer meanwhile.

@@ -6,12 +6,14 @@ import type { SourceRequest } from '../ss1/sourceRequests.ts';
 import { typeLabel } from './auditText.ts';
 import { RestrictionBuilder } from './RestrictionBuilder.tsx';
 import { buildRestrictionSet, draftFromSet, emptyDraft, type RestrictionDraft } from './restrictionForm.ts';
+import { describeSituation, frameSrc } from './situationText.ts';
 
 /**
  * The sender's side of a permit request (patent 730-736, FR-25): who asked, for which package, which
- * restrictions are unmet, and the sender's choice. The request carries control information only, so
- * nothing about the recipient's surroundings is shown. A request leaves the list only after the
- * answer was delivered (the controller's rule); a failure keeps it so the sender can try again.
+ * restrictions are unmet, what their device saw, and the sender's choice. The situation, and the one
+ * picture a RECORD_SA package may add, live only in the request held in memory: the server keeps
+ * neither, so a request rebuilt after the sender was offline says so. A request leaves the list only
+ * after the answer was delivered (the controller's rule); a failure keeps it so the sender can try again.
  */
 
 interface SenderPromptProps {
@@ -21,9 +23,11 @@ interface SenderPromptProps {
   respond(packageId: string, viewerId: string, permit: PermitResponse): Promise<void>;
   /** Called after a withdrawal succeeded, so open requests for that package can be dropped from view. */
   onWithdrawn(packageId: string): void;
+  /** Called when the server refused an answer because the package was withdrawn, so the list can be re-read. */
+  onGone?: () => void;
 }
 
-export function SenderPrompt({ api, self, requests, respond, onWithdrawn }: SenderPromptProps) {
+export function SenderPrompt({ api, self, requests, respond, onWithdrawn, onGone }: SenderPromptProps) {
   const [packages, setPackages] = useState<Map<string, PackageSummary> | null>(null);
   const [loadError, setLoadError] = useState(false);
 
@@ -50,6 +54,7 @@ export function SenderPrompt({ api, self, requests, respond, onWithdrawn }: Send
           pkg={packages?.get(r.packageId) ?? null}
           respond={respond}
           onWithdrawn={onWithdrawn}
+          {...(onGone ? { onGone } : {})}
         />
       ))}
     </main>
@@ -63,9 +68,10 @@ interface CardProps {
   pkg: PackageSummary | null;
   respond: SenderPromptProps['respond'];
   onWithdrawn(packageId: string): void;
+  onGone?: () => void;
 }
 
-function RequestCard({ api, self, request, pkg, respond, onWithdrawn }: CardProps) {
+function RequestCard({ api, self, request, pkg, respond, onWithdrawn, onGone }: CardProps) {
   const [selected, setSelected] = useState<string[]>(request.unmet);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,6 +94,8 @@ function RequestCard({ api, self, request, pkg, respond, onWithdrawn }: CardProp
       await action();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'That did not go through. The request is still here; try again.');
+      // 409: the package was withdrawn, so the server lists nothing open for it any more.
+      if (err instanceof ApiError && err.status === 409) onGone?.();
     } finally {
       setBusy(false);
     }
@@ -109,6 +117,19 @@ function RequestCard({ api, self, request, pkg, respond, onWithdrawn }: CardProp
     <section className="card" aria-label={`Unlock request from ${request.viewerId}`}>
       <h2>{request.viewerId} asked you to unlock “{title}”</h2>
       <p className="note">{new Date(request.at).toLocaleString()}</p>
+      {request.summary ? (
+        <div className="situation" aria-label="What their device saw">
+          <ul>{describeSituation(request.summary).map((line) => <li key={line}>{line}</li>)}</ul>
+          {request.frameJpeg && (
+            <>
+              <img className="gv-frame" src={frameSrc(request.frameJpeg)} alt="A small picture of their surroundings, sent with this request" />
+              <p className="note">The picture is kept only while this request is open.</p>
+            </>
+          )}
+        </div>
+      ) : (
+        <p className="note">Details of their surroundings were sent while you were offline and are not kept.</p>
+      )}
       <fieldset className="checklist" disabled={busy}>
         <legend>Not satisfied on their device</legend>
         {request.unmet.map((type) => (
