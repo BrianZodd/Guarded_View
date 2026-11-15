@@ -174,3 +174,37 @@ Measured numbers (timing, false accepts and rejects) are in `TEST-RECORD.md`, re
 screen at `?demo=measure`; none exists yet, and this script makes no claim about them. `npm run measure:size`
 prints the NFR-17 line count: at the last run it reported the web package at about 64% of all lines against
 the 20% target.
+
+## WBS 13.2 evidence worksheet
+
+Copy this worksheet for each real run; leave unperformed steps **NOT RUN**. Automated rehearsals do
+not complete this worksheet. Use the real server at `/`, not `?demo=fake` or a subsystem demo.
+Use only `NUM_VIEWERS = 1` for this minimal scenario so unrelated restrictions do not confound it.
+The broader scenes above remain the full demonstration script.
+
+- Date/time and operator: _not recorded_
+- Build commit and local patch identifier (if any): _not recorded_
+- Sender device, OS, browser/version, origin: _not recorded_
+- Recipient device, OS, browser/version, origin: _not recorded_
+- Confirm two distinct physical devices and trusted HTTPS: _not verified_
+- Camera/model configuration, lighting, distance, network: _not recorded_
+- Scratch database and test account labels (no credentials): _not recorded_
+
+| Step | Action and expected observation | Actual result | Evidence file/time | Status |
+|---|---|---|---|---|
+| 1 | Send a test photo to exactly one authenticated recipient; recipient inbox receives it | | | NOT RUN |
+| 2 | Deny camera permission: no photo appears; plain-language refusal | | | NOT RUN |
+| 3 | Reopen, grant camera permission, one viewer: photo appears | | | NOT RUN |
+| 4 | Second person enters: photo conceals on reassessment; sender receives permit request | | | NOT RUN |
+| 5 | Sender denies request while two people remain: photo stays concealed | | | NOT RUN |
+| 6 | Second person leaves: photo resumes under the original restriction | | | NOT RUN |
+| 7 | Cover camera, then uncover: photo conceals, then resumes; record actual sensor status/reason | | | NOT RUN |
+| 8 | Second person enters again; sender removes NUM_VIEWERS: photo resumes after re-evaluation | | | NOT RUN |
+| 9 | Sender revokes while photo is visible: photo conceals; reopen is refused | | | NOT RUN |
+| 10 | Inspect sender activity for refusal, request, answer and revocation | | | NOT RUN |
+
+Record failures and deviations, not just successful screenshots. Record conceal/restore times only from
+actual timed observations with the measurement method and uncertainty. Do not call concealment
+instantaneous: checks run every two seconds and asynchronous work adds time. The measurement screen
+stops restoration timing at the state machine, before key release/render; time the actual photo separately.
+Do not put private photos, keys, tokens, database contents or unconsented camera frames in evidence.

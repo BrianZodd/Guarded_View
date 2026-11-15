@@ -213,3 +213,94 @@ Not run, and so not recorded as passing: any real camera or face count in the in
 second physical device, `npm run demo` over TLS on the LAN, the `?demo=measure` screen in a browser, the
 Window Management permission prompt, and session expiry against a real expired token. M4's proof as the
 roadmap words it (a second physical device, concealing when a second person appears) is not met.
+
+## M15 high-priority verification worksheet
+
+M15 is the requested milestone label; the existing requirement record above remains the source for
+requirement wording and priorities. This worksheet does not rename or declare completion of M5.
+Copy it for a verification run. Every row starts unreviewed; existing automated passes above remain
+historical evidence until their build, scope and limitations are checked against this run.
+
+- Date/operator: _not recorded_
+- Commit plus local patch identifier: _not recorded_
+- Node/npm, OS, browser and physical device versions: _not recorded_
+- Automated log (`npm run check`, `npm run check-links`), skips and failures: _not recorded_
+- WBS 13.2 worksheet and supporting files: _not recorded_
+- Measurement JSON files, configuration, calibration/held-out validation split: _not recorded_
+
+For each row enter PASS, PARTIAL, FAIL or NOT RUN, the exact evidence path/test/run, and any remaining
+limitation. PASS requires evidence for the requirement as worded. Carry forward unresolved limitations
+such as browser storage versus secure hardware, plaintext lifetime, physical sensors and mobile operation.
+NFR-04 needs sponsor review. NFR-23/24 require the documented RECORD_SA exception to be resolved with
+Brian/sponsor; do not silently treat the exception as satisfying the SRS. NFR-19 still needs a reader check.
+
+| ID | Requirement | This run | Evidence | Remaining limitation / owner |
+|---|---|---|---|---|
+| FR-01 | Display to the recipient the reason a viewing request was denied | NOT RUN | | |
+| FR-02 | Show the sender a summary of restrictions before sending | NOT RUN | | |
+| FR-04 | Obtain image data from the front camera solely to evaluate restrictions | NOT RUN | | |
+| FR-05 | Detect an absent, obstructed or unresponsive sensor and report it to the decision process | NOT RUN | | |
+| FR-06 | Obtain consent through the platform permission mechanism before any sensor use | NOT RUN | | |
+| FR-07 | Hold decryption keys in the platform's secure storage | NOT RUN | | |
+| FR-08 | Transmit content only in encrypted form | NOT RUN | | |
+| FR-09 | Bind restrictions to content so neither can be substituted independently | NOT RUN | | |
+| FR-10 | Encrypt on the sender's device before content leaves it | NOT RUN | | |
+| FR-11 | Sender can attach one or more restrictions before sending | NOT RUN | | |
+| FR-12 | Sender can specify which recipients may open content | NOT RUN | | |
+| FR-14 | Verify identity before releasing any key | NOT RUN | | |
+| FR-15 | Refuse to release a key to any party the sender did not name | NOT RUN | | |
+| FR-16 | Decrypt only into recipient device memory | NOT RUN | | |
+| FR-18 | Assess surroundings on the recipient's own device before display | NOT RUN | | |
+| FR-19 | Determine whether anyone other than the recipient can view the screen | NOT RUN | | |
+| FR-20 | Display only when every restriction is satisfied | NOT RUN | | |
+| FR-21 | Withhold when the assessment does not reach a confident result | NOT RUN | | |
+| FR-22 | Repeat the assessment at a fixed interval while displayed | NOT RUN | | |
+| FR-23 | Conceal when a restriction stops being satisfied | NOT RUN | | |
+| FR-24 | Sender can revoke access to delivered content | NOT RUN | | |
+| NFR-01 | Access decision within 2 s for ≥ 95% of requests | NOT RUN | | |
+| NFR-02 | Re-assess at least every 3 s while displayed | NOT RUN | | |
+| NFR-04 | Implement the access control method in the sponsor's patent | NOT RUN | | |
+| NFR-05 | Explicit consent before any camera use, per recording and consent law | NOT RUN | | |
+| NFR-06 | Operate within host platform sensor and permission limits | NOT RUN | | |
+| NFR-07 | False accept (unauthorized viewer present, access granted) ≤ 1% of assessments | NOT RUN | | |
+| NFR-09 | Conceal displayed content if the assessment stops returning results | NOT RUN | | |
+| NFR-11 | Content encrypted at every point outside authorized recipient memory | NOT RUN | | |
+| NFR-13 | The assessment component cannot reach decrypted content | NOT RUN | | |
+| NFR-16 | Operate on at least one mobile platform and one desktop browser | NOT RUN | | |
+| NFR-18 | Protect and send in ≤ 4 steps | NOT RUN | | |
+| NFR-19 | Refusal reasons in language assuming no technical knowledge | NOT RUN | | |
+| NFR-21 | Conceal whenever the state of the surroundings cannot be determined | NOT RUN | | |
+| NFR-22 | Conceal when offline and a check cannot be performed locally | NOT RUN | | |
+| NFR-23 | Process all camera data on device; never transmit it | NOT RUN | | |
+| NFR-24 | Discard camera data immediately after each assessment; retain no images | NOT RUN | | |
+
+### Measurement workflow and interpretation
+
+1. Use `?demo=measure` on each actual target device. Record build, device and configuration before Start.
+2. Keep tuning runs labelled calibration. Clear results and choose validation for held-out observations
+   with fixed thresholds. Record sample sizes, conditions and the collection protocol; adjacent ticks
+   are correlated, so rates are observations rather than statistical proof.
+3. Export the original JSON and CSV; keep them with the run. Run
+   `npm run measure:score -- /path/to/gv-measure.json` and save its output alongside them.
+4. The CLI recomputes native exports from every tick, including settling/error ticks for NFR-01.
+   NFR-07 counts only decided unauthorized-viewer ticks; nobody/phone situations have separate rates.
+   Empty categories remain unmeasured. A legacy trials-only file has a narrower latency population and
+   pools refusal situations; do not use its false-accept headline to sign off NFR-07.
+5. Capture real photo restoration separately for NFR-10 (Medium priority); the measurement screen's
+   state-machine timing excludes decrypt/render. NFR-08 is also Medium, not an M15 High requirement.
+
+
+## 2026-11-15 — local WBS 13.2 / M15 preparation
+
+Base `aaa04f76c1120eff60cdd76b15f6ba3d2de9310b`, local branch
+`christopher/13.2-m15-verification`, uncommitted review changes. Node 24.21.0, npm 11.19.0.
+
+- Completed: native measurement export scoring now recomputes the screen's rates from all ticks;
+  regression fixtures cover differing populations, errors, empty categories and malformed input.
+- Completed: real AES-GCM gate rehearsal of conceal/recovery, permit denial/removal and terminal
+  revocation; a separate regression covers an obstructed sensor. Sensors, transport and object URLs
+  in this viewer suite are scripted/emulated; it is not a browser or phone demonstration.
+- Completed: script tests now run under `npm test` and therefore the existing CI and `npm run check`.
+- Validation: `npm run check` passed: typechecks, core 249, web 325, server 81 passing / 1 skipped,
+  scripts 9 passing, production build. Total 664 passing, 1 skipped. `npm run check-links` passed.
+- The TLS test skipped because no development certificate exists in this checkout.

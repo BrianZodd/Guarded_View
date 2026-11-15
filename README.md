@@ -85,11 +85,13 @@ Other commands:
 | Command | What |
 |---|---|
 | `npm run typecheck` | TypeScript across all three packages |
-| `npm test` | Vitest in `core` and `web`, `node:test` in `server` |
+| `npm test` | Vitest in `core` and `web`, `node:test` in `server` and `scripts` |
 | `npm run build` | production build of the web client into `packages/web/dist` |
 | `npm run check` | all three |
 | `npm run check-links` | dead-link check over the permanent docs |
 | `npm run demo` | build the web app and serve it with the API over HTTPS on the LAN (`DEMO.md`) |
+| `npm run test:scripts` | demo server, device-flow and measurement scorer regression tests |
+| `npm run measure:score -- /path/to/run.json` | recompute an exported measurement run; no device verification or sign-off |
 | `npm run measure:size` | NFR-17 line counts by package, with the rule printed |
 
 The server's TLS test runs only where a dev certificate exists, and needs the mkcert root CA to trust it:

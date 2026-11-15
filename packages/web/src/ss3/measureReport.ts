@@ -215,7 +215,7 @@ export function toJson(meta: Meta, ticks: readonly TickRecord[], exportedAt: str
       'Numbers only: no frame, pixel or face box was stored or sent.',
       'Marked times include the human reaction to the mark.',
       RATE_RULE,
-      'scripts/christopher/score-trials.mjs pools every refusal-expected trial into its false-accept figure, so use summary.confusion for NFR-07.',
+      'scripts/christopher/score-trials.mjs recomputes this summary from all ticks; trials alone omit settling and errored refusal ticks.',
     ],
     summary: summarize(ticks),
     trials,
