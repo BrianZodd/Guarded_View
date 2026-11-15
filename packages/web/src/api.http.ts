@@ -123,6 +123,7 @@ function parsePush(value: unknown): PushMessage | null {
   }
   if (value['channel'] === 'recipient') {
     if (value['revoked'] === true) return { channel: 'recipient', packageId, revoked: true };
+    if (value['arrived'] === true) return { channel: 'recipient', packageId, arrived: true };
     const permit = parsePermit(value['permit']);
     return permit ? { channel: 'recipient', packageId, permit } : null;
   }
@@ -170,6 +171,8 @@ export interface ApiClientOptions {
   webSocket?: typeof WebSocket;
   /** Delay before each successive reconnect attempt; the last value repeats. Reset by a good connection. */
   reconnectDelaysMs?: readonly number[];
+  /** Called whenever the login is lost (a 401, an expired token, a 4401 close), after every push channel was halted. */
+  onSessionLost?: () => void;
 }
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 5000, 15000] as const;
@@ -194,6 +197,7 @@ export function createApiClient(base: string, fetchImpl: typeof fetch = fetch, o
   function signOut(): void {
     session = null;
     for (const halt of [...channels]) halt();
+    options.onSessionLost?.();
   }
 
   /** The token for the next call, or a signed-out error without touching the network. */
@@ -390,7 +394,8 @@ export function createApiClient(base: string, fetchImpl: typeof fetch = fetch, o
 
     async reportViewers(id, total) {
       const data = await call('reportViewers', 'POST', packagePath(id, '/viewers'), { total });
-      if (!isRecord(data) || typeof data['total'] !== 'number') throw unexpected('reportViewers');
+      if (!isRecord(data) || typeof data['total'] !== 'number' || !Number.isSafeInteger(data['total']) || data['total'] < 0) throw unexpected('reportViewers');
+      return data['total'];
     },
 
     async respondPermit(id, viewerId, permit) {

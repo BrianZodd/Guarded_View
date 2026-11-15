@@ -110,6 +110,7 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
         const unknown = Object.keys(pkg.recipients).filter((r) => !accounts.includes(r));
         if (unknown.length > 0) throw fail('send', 400, { unknown });
         packages.push(pkg);
+        for (const recipient of Object.keys(pkg.recipients)) pushTo(recipient, { channel: 'recipient', packageId: pkg.id, arrived: true });
       },
       async inbox() {
         // What I sent plus what was sent to me, newest first, as GET /api/inbox returns them.
@@ -126,7 +127,7 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
         const pkg = packages.find((p) => p.id === id);
         const wrapped = pkg?.recipients[me];
         const reason = !pkg ? 'UNKNOWN_PACKAGE' : wrapped === undefined ? 'NOT_RECIPIENT' : revoked.has(id) ? 'REVOKED' : null;
-        record(id, me, reason ? 'KEY_REFUSED' : 'KEY_RELEASED', { reason });
+        record(id, me, reason ? 'KEY_REFUSED' : 'KEY_RELEASED', reason ? { reason } : {});
         if (reason) return { refused: true, reason };
         return wrapped!;
       },
@@ -155,9 +156,11 @@ export function createFakeServer(accounts: string[] = DEMO_USERS): FakeServer {
         if (revoked.has(id)) throw fail('reportViewers', 409);
         // The running total never goes down (patent (2)), same as the server's MAX() update; a rise is audited.
         const key = `${id}/${me}`;
-        if (total <= (viewerTotals.get(key) ?? 0)) return;
+        const before = viewerTotals.get(key) ?? 0;
+        if (total <= before) return before;
         viewerTotals.set(key, total);
         record(id, me, 'VIEWERS', { total });
+        return total;
       },
       async respondPermit(id, viewerId, permit) {
         // Sender only, for one named recipient of a package that is still live; only that recipient hears it.

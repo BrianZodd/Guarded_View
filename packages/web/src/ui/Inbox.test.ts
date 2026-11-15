@@ -124,6 +124,56 @@ describe('inbox (WBS 14.1)', () => {
     expect(button(row, 'Open').disabled).toBe(true);
   });
 
+  it('FR-12, M4: a package sent while the inbox is open appears without leaving the screen', async () => {
+    await render('brian');
+    expect(rows('Received')).toHaveLength(0);
+    await act(async () => {
+      await server.as('amaurys').send(pkg('p7', 'amaurys', ['brian'], 'Live one'));
+    });
+    expect(rows('Received')).toHaveLength(1);
+    expect(rows('Received')[0]!.textContent).toContain('Live one');
+    // Someone else's package is announced to no one else.
+    await act(async () => {
+      await server.as('amaurys').send(pkg('p8', 'amaurys', ['fergie'], 'Not for brian'));
+    });
+    expect(container.textContent?.includes('Not for brian')).toBe(false);
+  });
+
+  it('FR-12: pressing Inbox again (a new refresh value) and returning to the page each read the list again', async () => {
+    let reads = 0;
+    const counting = { ...server.as('brian'), inbox: async () => { reads += 1; return []; } };
+    const mount = (refresh: number) => act(async () => {
+      root.render(createElement(Inbox, { api: counting, self: 'brian', refresh, onOpen: () => {}, onCompose: () => {} }));
+    });
+    await mount(0);
+    expect(reads).toBe(1);
+    await mount(1);
+    expect(reads).toBe(2);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(reads).toBe(2);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(reads).toBe(3);
+  });
+
+  it('an older read that answers after a newer one does not overwrite it', async () => {
+    const answers: Array<() => void> = [];
+    let n = 0;
+    const slow = {
+      ...server.as('brian'),
+      inbox: () => new Promise<never[]>((resolve) => {
+        const mine = ++n;
+        answers.push(() => resolve(mine === 1 ? [] as never[] : ([{ ...pkg('p1', 'amaurys', ['brian'], 'Newest'), revoked: false, viewerTotal: 0 }] as never[])));
+      }),
+    };
+    await act(async () => { root.render(createElement(Inbox, { api: slow, self: 'brian', refresh: 0, onOpen: () => {}, onCompose: () => {} })); });
+    await act(async () => { root.render(createElement(Inbox, { api: slow, self: 'brian', refresh: 1, onOpen: () => {}, onCompose: () => {} })); });
+    await act(async () => { answers[1]!(); });
+    await act(async () => { answers[0]!(); });
+    expect(rows('Received')[0]!.textContent).toContain('Newest');
+  });
+
   it('empty lists say so, and a failed load says why and offers to try again', async () => {
     await render('fergie');
     expect(container.textContent).toContain('Nothing has been sent to you yet.');

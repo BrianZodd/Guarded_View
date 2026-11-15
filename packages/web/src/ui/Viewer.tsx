@@ -193,7 +193,7 @@ function Session({ pkg, self, consent, api, unwrap, startAssessor, onClose }: Se
     const stop = api.connect((message) => {
       if (message.channel !== 'recipient' || message.packageId !== pkg.id) return;
       if ('revoked' in message) sendRef.current({ kind: 'REVOKED' });
-      else apply(message.permit);
+      else if ('permit' in message) apply(message.permit);
     }, (up) => { setLinked(up); resync(up); });
     return () => { live = false; stop(); };
   }, [api, pkg.id]);

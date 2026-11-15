@@ -10,7 +10,7 @@ import type { Jwk } from './envelope.ts';
  *   GET  /api/auth/challenge/:id                                 -> { nonce }
  *   POST /api/auth/verify         AuthVerifyRequest              -> { token, expiresAt }
  *   GET  /api/users                                              -> { users: { id, wrappingKey }[] }
- *   POST /api/packages            ProtectedPackage               -> 201 { id }
+ *   POST /api/packages            ProtectedPackage               -> 201 { id }  (each recipient's open devices are pushed `arrived`)
  *   GET  /api/inbox                                              -> { packages: PackageView[] }
  *   GET  /api/packages/:id                                       -> PackageView
  *   POST /api/packages/:id/key                                   -> { wrappedKey } | 403 KeyRefusal
@@ -97,4 +97,6 @@ export type PermitResponse =
 export type PushMessage =
   | { channel: 'source'; packageId: string; event: SourceEvent }
   | { channel: 'recipient'; packageId: string; permit: PermitResponse }
-  | { channel: 'recipient'; packageId: string; revoked: true };
+  | { channel: 'recipient'; packageId: string; revoked: true }
+  /** A package was stored for this account. Carries the id only: the recipient re-reads its inbox. */
+  | { channel: 'recipient'; packageId: string; arrived: true };

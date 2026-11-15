@@ -124,6 +124,28 @@ export const contractCases: ContractCase[] = [
     },
   },
   {
+    name: 'FR-12, M4: a stored package is announced to each named recipient, by id only, and to no one else',
+    async run(h) {
+      const [amaurys, brian, fergie, christopher] = await Promise.all(['amaurys', 'brian', 'fergie', 'christopher'].map((id) => h.client(id)));
+      const brianHears = await listen(brian!);
+      const fergieHears = await listen(fergie!);
+      const senderHears = await listen(amaurys!);
+      const bystanderHears = await listen(christopher!);
+
+      const pkg = await seal('amaurys', ['brian', 'fergie']);
+      await amaurys!.send(pkg);
+      same(await brianHears.next(), { channel: 'recipient', packageId: pkg.id, arrived: true }, 'brian push');
+      same(await fergieHears.next(), { channel: 'recipient', packageId: pkg.id, arrived: true }, 'fergie push');
+      await senderHears.quiet();
+      await bystanderHears.quiet();
+
+      // A refused upload announces nothing.
+      await refused(amaurys!.send(pkg), 409, 'This was already sent.');
+      await brianHears.quiet();
+      for (const l of [brianHears, fergieHears, senderHears, bystanderHears]) l.stop();
+    },
+  },
+  {
     name: 'FR-14, FR-15: the key broker releases the wrapped key to a named recipient only, and says why otherwise',
     async run(h) {
       const [amaurys, brian, fergie] = await Promise.all([h.client('amaurys'), h.client('brian'), h.client('fergie')]);
@@ -201,8 +223,8 @@ export const contractCases: ContractCase[] = [
       const pkg = await seal('amaurys', ['brian', 'fergie']);
       await amaurys!.send(pkg);
 
-      await brian!.reportViewers(pkg.id, 2);
-      await brian!.reportViewers(pkg.id, 1);
+      same(await brian!.reportViewers(pkg.id, 2), 2, 'stored total after a rise');
+      same(await brian!.reportViewers(pkg.id, 1), 2, 'stored total after a lower report');
       same((await brian!.getPackage(pkg.id)).viewerTotal, 2, 'brian total');
       same((await fergie!.getPackage(pkg.id)).viewerTotal, 0, 'fergie total');
       same((await amaurys!.getPackage(pkg.id)).viewerTotal, 0, 'sender total');
@@ -264,6 +286,8 @@ export const contractCases: ContractCase[] = [
       same(await rows(christopher!), ['mine:christopher:KEY_REFUSED'], 'outsider rows');
       const detail = (await amaurys!.audit()).find((r) => r.kind === 'PERMIT_RESPONSE')?.detail;
       same(detail, { viewerId: 'brian', decision: 'DENY' }, 'permit detail');
+      same((await amaurys!.audit()).find((r) => r.kind === 'KEY_RELEASED')?.detail, {}, 'key release detail');
+      same((await amaurys!.audit()).find((r) => r.kind === 'KEY_REFUSED')?.detail, { reason: 'NOT_RECIPIENT' }, 'key refusal detail');
       // Time and order are kept, and no row carries a wrapped key.
       const all = await amaurys!.audit();
       same(all.map((r) => r.seq), [...all.map((r) => r.seq)].sort((a, b) => a - b), 'order');

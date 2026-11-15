@@ -18,7 +18,7 @@ export interface ApiClient {
   requestKey(id: string): Promise<string | KeyRefusal>;                       // POST /api/packages/:id/key
   revoke(id: string): Promise<void>;                                          // POST /api/packages/:id/revoke
   sendEvent(id: string, event: SourceEvent): Promise<void>;                   // POST /api/packages/:id/events
-  reportViewers(id: string, total: number): Promise<void>;                    // POST /api/packages/:id/viewers
+  reportViewers(id: string, total: number): Promise<number>;                  // POST /api/packages/:id/viewers (the stored total)
   respondPermit(id: string, viewerId: string, permit: PermitResponse): Promise<void>; // POST /api/packages/:id/permit
   audit(): Promise<AuditEntry[]>;                                             // GET /api/audit
   /**

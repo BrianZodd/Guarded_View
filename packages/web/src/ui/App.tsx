@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PermitResponse } from '@guarded-view/core';
 import { DEMO_ACCOUNT, DEMO_USERS, createFakeServer } from '../api.fake.ts';
 import { createApiClient } from '../api.http.ts';
@@ -14,9 +14,11 @@ import { RendererDemo } from '../ss3/RendererDemo.tsx';
 import { Audit } from './Audit.tsx';
 import { Compose } from './Compose.tsx';
 import { Inbox } from './Inbox.tsx';
+import { restoreRequests } from './pendingRequests.ts';
 import { createPushHub } from './pushHub.ts';
 import { SenderPrompt } from './SenderPrompt.tsx';
 import { sealComposition } from './seal.ts';
+import { createSessionKeeper, type SessionKeeper } from './sessionKeeper.ts';
 import { SetupCheck } from './SetupCheck.tsx';
 import { explainSignInError, SignIn } from './SignIn.tsx';
 import { Viewer } from './Viewer.tsx';
@@ -41,9 +43,10 @@ export function App() {
 }
 
 /** A client for the page's own origin (Vite forwards /api and /ws), or why none can be made. */
-function makeClient(): { api: ApiClient } | { error: string } {
+function makeClient(): { api: ApiClient; keeper: SessionKeeper } | { error: string } {
   try {
-    return { api: createApiClient(location.origin) };
+    const keeper = createSessionKeeper((onSessionLost) => createApiClient(location.origin, fetch, { onSessionLost }), explainSignInError);
+    return { api: keeper.client, keeper };
   } catch {
     return { error: 'Open this page over HTTPS (or on localhost): packages are never sent over plain HTTP.' };
   }
@@ -76,6 +79,28 @@ function RealApp() {
     return () => { live = false; };
   }, [phase.kind, client, device]);
 
+  const keeper = 'keeper' in client ? client.keeper : null;
+  // The login is good only while a signed-in shell is showing; a lapse renews it with this device's keys.
+  useEffect(() => {
+    if (!keeper || phase.kind !== 'in') return;
+    const { id } = phase;
+    keeper.arm(
+      () => device.login(keeper.client, id),
+      (reason) => {
+        // Concealed first: the gate is disarmed before the sign-in screen replaces the shell.
+        disarmGate();
+        attempt.current = null;
+        setClient(makeClient());
+        setPhase({ kind: 'signin', name: id, notice: reason });
+      },
+    );
+    return () => keeper.disarm();
+  }, [keeper, phase, device]);
+  const renewing = useSyncExternalStore(
+    (listener) => keeper?.subscribe(listener) ?? (() => {}),
+    () => keeper?.renewing ?? false,
+  );
+
   if ('error' in client) return <main><section className="card"><p className="bad" role="alert">{client.error}</p></section></main>;
   if (phase.kind === 'restoring') return <main><section className="card"><p role="status">Signing in…</p></section></main>;
 
@@ -101,8 +126,10 @@ function RealApp() {
       api={client.api}
       self={id}
       unwrap={(wrapped) => device.unwrap(wrapped)}
+      renewing={renewing}
       onSignOut={() => {
         // A new client: the old one, with its session token, is dropped. The device keys stay.
+        keeper?.disarm();
         attempt.current = null;
         setClient(makeClient());
         setPhase({ kind: 'signin', name: id, notice: 'Signed out. This device’s keys stay in this browser.' });
@@ -138,15 +165,19 @@ interface ShellProps {
   self: string;
   unwrap(wrapped: string): Promise<CryptoKey>;
   onSignOut?: () => void;
+  /** The login lapsed and is being renewed: nothing protected may stay on screen meanwhile. */
+  renewing?: boolean;
 }
 
 /** Top bar, the push channel, the sender's request notice, and whichever screen is open. */
-function Shell({ api: rawApi, self, unwrap, onSignOut }: ShellProps) {
+function Shell({ api: rawApi, self, unwrap, onSignOut, renewing = false }: ShellProps) {
   const [screen, setScreen] = useState<Screen>({ name: 'inbox' });
   // A one-line confirmation of the last send, shown on the inbox until the next one.
   const [lastSent, setLastSent] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
   const [, bump] = useState(0);
+  // Pressing Inbox while it is showing, or a package arriving, re-reads the list.
+  const [inboxTick, setInboxTick] = useState(0);
   // Packages withdrawn here: requests still open for them are hidden, since the server refuses answers to them.
   const [withdrawn, setWithdrawn] = useState<ReadonlySet<string>>(new Set());
 
@@ -156,23 +187,43 @@ function Shell({ api: rawApi, self, unwrap, onSignOut }: ShellProps) {
 
   // One socket for the signed-in session; screens subscribe to it through `api.connect`.
   useEffect(() => hub.open(), [hub]);
+  // Pairs answered here, with when, so a rebuild that began earlier cannot bring a settled request back.
+  const answered = useRef(new Map<string, number>());
   useEffect(() => {
+    let live = true;
+    /** Rebuilds the open requests from the audit log: the server replays no push to a sender who was offline. */
+    const rebuild = (): void => {
+      const began = Date.now();
+      restoreRequests(api, self, sources, (p, v) => (answered.current.get(JSON.stringify([p, v])) ?? -1) >= began).then(
+        () => { if (live) bump((n) => n + 1); },
+        () => {}, // a failed read leaves the list as it was; the next reconnect tries again
+      );
+    };
     const stop = api.connect((message) => {
+      if (message.channel === 'recipient' && 'arrived' in message) {
+        setInboxTick((n) => n + 1);
+        return;
+      }
       try {
         sources.receive(message);
       } catch {
         return; // a malformed source message is dropped, never acted on
       }
       bump((n) => n + 1);
-    }, setConnected);
-    return () => { stop(); sources.clear(); };
-  }, [api, sources]);
+    }, (up) => {
+      setConnected(up);
+      if (up) rebuild();
+    });
+    rebuild();
+    return () => { live = false; stop(); sources.clear(); };
+  }, [api, sources, self]);
 
   const requests = sources.list().filter((r) => !withdrawn.has(r.packageId));
 
   async function respond(packageId: string, viewerId: string, permit: PermitResponse): Promise<void> {
     try {
       await sources.respond(packageId, viewerId, permit);
+      answered.current.set(JSON.stringify([packageId, viewerId]), Date.now());
     } finally {
       bump((n) => n + 1);
     }
@@ -191,8 +242,15 @@ function Shell({ api: rawApi, self, unwrap, onSignOut }: ShellProps) {
       <header className="topbar">
         <strong>Guarded View</strong>
         <nav aria-label="Main">
-          <button type="button" className="secondary" aria-pressed={screen.name === 'inbox'} onClick={() => setScreen({ name: 'inbox' })}>Inbox</button>
-          <button type="button" aria-pressed={screen.name === 'compose'} onClick={() => setScreen({ name: 'compose' })}>New</button>
+          <button
+            type="button"
+            className="secondary"
+            aria-pressed={screen.name === 'inbox'}
+            onClick={() => { if (screen.name === 'inbox') setInboxTick((n) => n + 1); else setScreen({ name: 'inbox' }); }}
+          >
+            Inbox
+          </button>
+          <button type="button" className="secondary" aria-pressed={screen.name === 'compose'} onClick={() => setScreen({ name: 'compose' })}>New</button>
           <button type="button" className="secondary" aria-pressed={screen.name === 'requests'} onClick={() => setScreen({ name: 'requests' })}>
             Requests{requests.length > 0 && <span className="badge count">{requests.length}</span>}
           </button>
@@ -219,6 +277,7 @@ function Shell({ api: rawApi, self, unwrap, onSignOut }: ShellProps) {
           api={api}
           self={self}
           lastSent={lastSent}
+          refresh={inboxTick}
           onOpen={(packageId) => setScreen({ name: 'viewer', packageId })}
           onCompose={() => setScreen({ name: 'compose' })}
           onWithdrawn={markWithdrawn}
@@ -236,7 +295,10 @@ function Shell({ api: rawApi, self, unwrap, onSignOut }: ShellProps) {
           }}
         />
       )}
-      {screen.name === 'viewer' && (
+      {screen.name === 'viewer' && renewing && (
+        <main><section className="card"><p role="status">Signing you in again. The item stays hidden until that is done.</p></section></main>
+      )}
+      {screen.name === 'viewer' && !renewing && (
         <Viewer
           // A new viewer (and a fresh SS3 session) for every package and account.
           key={`${self}/${screen.packageId}`}

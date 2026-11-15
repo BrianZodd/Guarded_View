@@ -687,6 +687,26 @@ describe('SS3 viewer session', () => {
       expect(h.decisions.at(-1)?.allow).toBe(false);
     });
 
+    it('patent (2): a higher total stored by the server (a second device) is adopted, so MAX_VIEWERS tightens', async () => {
+      const pkg: PackageView = { ...PKG, restrictions: { version: 1, restrictions: [{ type: 'MAX_VIEWERS', max: 3 }] } };
+      const api = fakeApi({ reportViewers: vi.fn(() => Promise.resolve(5)) });
+      const h = await mount({ assessor: new ScriptedAssessor([assessmentWithFaces(1)]), pkg, api });
+      expect(h.decisions.at(-1)?.allow).toBe(true);
+      await tick();
+      expect(h.decisions.at(-1)?.allow).toBe(false);
+      // The adopted total is not reported back as if it were new.
+      expect(api.reportViewers.mock.calls).toEqual([[PKG.id, 1]]);
+    });
+
+    it('patent (2): a stored total that is lower than the local one changes nothing', async () => {
+      const pkg: PackageView = { ...PKG, restrictions: { version: 1, restrictions: [{ type: 'MAX_VIEWERS', max: 3 }] } };
+      const api = fakeApi({ reportViewers: vi.fn(() => Promise.resolve(0)) });
+      const h = await mount({ assessor: new ScriptedAssessor([assessmentWithFaces(1), assessmentWithFaces(2), assessmentWithFaces(3)]), pkg, api });
+      await tick(3);
+      expect(h.decisions.at(-1)?.allow).toBe(true);
+      expect(api.reportViewers.mock.calls.map((c: unknown[]) => c[1])).toEqual([1, 2, 3]);
+    });
+
     it('a late failure of an older report does not resend a total a newer report confirmed', async () => {
       const rejects: Array<() => void> = [];
       let n = 0;

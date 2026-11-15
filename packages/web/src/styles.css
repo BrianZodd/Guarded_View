@@ -117,6 +117,10 @@ button.secondary {
 button[aria-pressed='true'] {
   outline: 2px solid #93c5fd;
 }
+/* Only the screen being shown is lit; every other tab is the same quiet grey. */
+.topbar nav button[aria-pressed='true'] {
+  background: #3b82f6;
+}
 .segmented button[aria-pressed='false'] {
   background: #374151;
 }
