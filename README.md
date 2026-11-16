@@ -156,3 +156,49 @@ sender's live socket and stores neither; its audit row is control fields only.
 SS3 calls the real SS1 gate with `release(originalPackage, currentDecision)`, mounted one viewer session per
 package. Never persist content keys or plaintext. Conceal clears owned bytes and revokes URLs; disarm drops
 the key reference. Browser-managed memory cannot be guaranteed erased.
+
+## WBS 15.2 — false-accept and false-reject tuning
+
+The measurement screen (`?demo=measure`) records detector scores and labelled situations. The local
+CLI compares thresholds using the same decision engine as the viewer, then checks a separate run's
+observed decisions at the selected thresholds. No images are needed or exported by this workflow.
+
+1. Set the build commit, device model and calibration phase on the measurement screen. Record the
+   collection conditions (lighting, distance, glasses, device orientation and participants) separately.
+   Gather at least 100 labelled ticks each for one legitimate viewer and two people. If measuring
+   NO_EXT_RECORDING, also collect at least 100 phone-pointed ticks. Use Settling during transitions.
+   These are collection minimums, not an SRS sample-size requirement or statistical confidence claim.
+2. Download JSON as `calibration.json`, then run:
+
+   ```bash
+   npm run --silent measure:tune -- calibrate calibration.json > tuning-report.json
+   ```
+
+3. Read `recommendation` and the per-candidate, per-situation rates. `null` means no candidate met the
+   sample and observed-rate criteria; inspect the failures and collect better coverage instead of
+   declaring a successful tune. Selection minimizes false accepts first, false rejects second, then
+   distance from the existing 0.5 defaults. The sweep is 0.30–0.95 in 0.05 steps. Raising a face threshold
+   can hide a weak second face and increase false accepts, so a higher threshold is not inherently safer.
+4. Clear results in the measurement screen, set **validation**, and enter the recommended face and
+   object thresholds. Keep the same build, device, browser and restriction configuration. Collect new
+   observations under a preplanned held-out protocol with the same population minimums. Download as
+   `validation.json`. Do not relabel calibration data as validation or tune using validation outcomes.
+5. Check the frozen candidate against the observed validation decisions:
+
+   ```bash
+   npm run --silent measure:tune -- validate tuning-report.json validation.json > validation-report.json
+   ```
+
+   `observed-targets-met` means the supplied observations meet the rate and sample criteria. Otherwise
+   the result is `insufficient-or-failing-validation`. Invalid input exits nonzero. A valid report with
+   a failing result still exits zero so it can be saved as evidence; inspect `status`, not only the exit code.
+6. Keep both input exports, both reports and the collection conditions with the requirement evidence.
+   The tool does not modify viewer defaults. After reviewing held-out results, a separate code change
+   can apply the selected constants in `packages/web/src/ss3/useViewerSession.ts` and rerun checks.
+
+NFR-07 counts unauthorized-viewer cases only; NFR-08 counts legitimate refusals including UNKNOWN
+and assessment failures. Other refusal situations are reported separately and must also stay at or below
+1% false accepts for this tool to recommend a candidate. This extra guard is a tuning rule, not new SRS text.
+Replay uses rounded exported scores and cannot recover detections filtered below 0.3 or beyond the
+object detector's ten-result cap. Consecutive ticks are correlated. Replay is an estimate; validation uses
+actual recorded decisions, and neither step proves general accuracy outside the collection conditions.
