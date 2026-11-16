@@ -304,3 +304,20 @@ Base `aaa04f76c1120eff60cdd76b15f6ba3d2de9310b`, local branch
 - Validation: `npm run check` passed: typechecks, core 249, web 325, server 81 passing / 1 skipped,
   scripts 9 passing, production build. Total 664 passing, 1 skipped. `npm run check-links` passed.
 - The TLS test skipped because no development certificate exists in this checkout.
+
+## 2026-11-15 — WBS 15.2 tuning implementation
+
+Base `bb57ce27dcb6e3b4fa37142752ee587e311fb086`; local branch
+`christopher/15.2-false-accept-reject-tuning`.
+
+- Completed: calibration threshold sweep through the shared engine, baseline/candidate comparison,
+  separate NFR-07/NFR-08 populations, sample-count guards and deterministic candidate selection.
+- Completed: frozen-candidate validation using observed decisions; rejects calibration reuse, wrong
+  phase, changed build/device/browser/settings and malformed score data.
+- Tests: `scripts/christopher/tune-trials.test.mjs` uses synthetic fixtures for weak second faces,
+  recording-device scores, absent populations, errors, unsafe candidates and held-out validation.
+- Scope: code and regression fixtures; no collected measurement dataset was supplied for tuning.
+- Next: use the README WBS 15.2 procedure to collect data, select a candidate and record validation.
+- Validation: `npm run check` passed with 249 core, 325 web, 82 server and 15 script tests
+  (671 passing, no skips), all typechecks and the production build. `npm run check-links` and
+  `git diff --check` passed. The server TLS regression ran in this checkout.
