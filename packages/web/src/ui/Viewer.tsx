@@ -119,6 +119,11 @@ function ConsentGate({ pkg, onAccept, onDecline }: { pkg: PackageView; onAccept(
       {hasRestriction(pkg.restrictions, 'NO_EXT_RECORDING') && <p>It also checks that no other phone is in view.</p>}
       {hasRestriction(pkg.restrictions, 'ALLOWED_LOCATION') && <p>It also checks where you are, so your browser will ask for your location.</p>}
       {needsDisplay && <p>It also checks that no second screen or projector is connected, so your browser may ask to see your screens.</p>}
+      {/* Security review (WBS 15.6): an automatic unlock request carries a summary of the check, so say what it holds. */}
+      <p>
+        If it cannot be shown, the sender is asked to unlock it and is told which rule was not met and how many
+        people the camera saw{hasRestriction(pkg.restrictions, 'ALLOWED_LOCATION') ? ', and where you are' : ''}.
+      </p>
       {recordSa && (
         <fieldset className="checklist">
           <legend>The sender may want to see your surroundings if you ask them to unlock this. Allow that?</legend>
