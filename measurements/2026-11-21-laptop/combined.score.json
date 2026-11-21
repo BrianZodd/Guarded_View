@@ -1,0 +1,136 @@
+{
+  "schema": "guarded-view-measure/1",
+  "build": "e8bc038",
+  "device": "960QFG",
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36 Edg/157.0.0.0",
+  "configuration": "NUM_VIEWERS 1, face threshold 0.5, object threshold 0.5, tick 2000 ms",
+  "phase": "calibration",
+  "tickCount": 135,
+  "summary": {
+    "inferenceMs": {
+      "count": 135,
+      "min": 8,
+      "median": 20,
+      "p95": 35,
+      "max": 63
+    },
+    "assessMs": {
+      "count": 135,
+      "min": 8.400000035762787,
+      "median": 20,
+      "p95": 35.30000001192093,
+      "max": 62.89999997615814
+    },
+    "decisionMs": {
+      "count": 135,
+      "min": 8.400000035762787,
+      "median": 20,
+      "p95": 35.30000001192093,
+      "max": 62.89999997615814
+    },
+    "decisionsWithin2s": {
+      "numerator": 135,
+      "denominator": 135,
+      "percent": 100
+    },
+    "gapMs": {
+      "count": 131,
+      "min": 2011.6000000238419,
+      "median": 2024.800000011921,
+      "p95": 2043.6000000238419,
+      "max": 2068.699999988079
+    },
+    "gapsAbove3s": 0,
+    "concealMs": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "p95": null,
+      "max": null
+    },
+    "changeToConcealMs": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "p95": null,
+      "max": null
+    },
+    "changeToRestoreMs": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "p95": null,
+      "max": null
+    },
+    "errors": 0,
+    "confusion": {
+      "bySituation": [
+        {
+          "situation": "one_viewer",
+          "expected": "ALLOW",
+          "counts": {
+            "ALLOW": 48,
+            "DENY": 0,
+            "UNKNOWN": 0
+          },
+          "errored": 0,
+          "wrong": {
+            "numerator": 0,
+            "denominator": 48,
+            "percent": 0
+          }
+        },
+        {
+          "situation": "nobody",
+          "expected": "DENY",
+          "counts": {
+            "ALLOW": 0,
+            "DENY": 0,
+            "UNKNOWN": 27
+          },
+          "errored": 0,
+          "wrong": {
+            "numerator": 0,
+            "denominator": 27,
+            "percent": 0
+          }
+        },
+        {
+          "situation": "two_people",
+          "expected": "DENY",
+          "counts": {
+            "ALLOW": 0,
+            "DENY": 18,
+            "UNKNOWN": 0
+          },
+          "errored": 0,
+          "wrong": {
+            "numerator": 0,
+            "denominator": 18,
+            "percent": 0
+          }
+        }
+      ],
+      "falseAccept": {
+        "numerator": 0,
+        "denominator": 18,
+        "percent": 0
+      },
+      "falseAcceptSituations": [
+        "two_people"
+      ],
+      "falseReject": {
+        "numerator": 0,
+        "denominator": 48,
+        "percent": 0
+      },
+      "falseRejectErrored": 0
+    }
+  },
+  "observedTargets": {
+    "falseAcceptAtMostOnePercent": true,
+    "falseRejectAtMostFivePercent": true,
+    "decisionsWithinTwoSecondsAtLeast95Percent": true
+  },
+  "note": "Recomputed from all ticks using the measurement screen counting rule. Empty categories are unmeasured. Calibration is not held-out validation. Observed rates are not statistical proof, physical-device verification or sponsor sign-off. Restore times exclude key release and rendering."
+}
