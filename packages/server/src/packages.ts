@@ -9,14 +9,15 @@ import { HttpError, json, readJson, type Handler } from './router.ts';
 /**
  * The package store: WBS 12.2 (encrypted content), 12.3 (restriction and delivery records) and the
  * revocation half of 12.4. The server stores and routes, it never decides (invariant 6): ciphertext
- * is kept exactly as received and no content key ever reaches this code, so there is nothing here
- * that could decrypt a package (FR-08, NFR-11).
+ * is kept exactly as received until the sender withdraws it, and no content key ever reaches this
+ * code, so there is nothing here that could decrypt a package (FR-08, NFR-11).
  */
 
 // A 10 MB photo is about 14 MB once encrypted and base64url-encoded, plus the wrapped keys.
 export const MAX_PACKAGE_BYTES = 16 * 1024 * 1024;
 // Live (not withdrawn) packages one account may hold at once: with 16 MiB per package this bounds the
-// disk a stranger can pin per recipient, and the sender can free space by withdrawing.
+// disk a stranger can pin per recipient. Withdrawing erases the ciphertext and wrapped keys, so a
+// withdrawn package keeps only its metadata and audit trail (security review, WBS 15.6).
 export const MAX_LIVE_PACKAGES_PER_RECIPIENT = 64;
 // Matches the composer's title limit (packages/web/src/ui/ContentStep.tsx).
 const MAX_TITLE_LENGTH = 100;
@@ -26,6 +27,9 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 // A MIME type such as image/jpeg or text/plain.
 const MIME_TYPE = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i;
+// Types a browser can run script from if the decrypted object URL is opened directly (SVG, HTML, XML,
+// JavaScript). The client only sends photos; this stops a scripted sender (security review, WBS 15.6).
+const ACTIVE_CONTENT = /(svg|html|xml|javascript|ecmascript)/i;
 // AES-GCM uses a 12-byte nonce (16 characters encoded) and appends a 16-byte tag, so no ciphertext
 // is shorter than 16 bytes (22 characters encoded).
 const IV_CHARS = 16;
@@ -54,6 +58,7 @@ export async function parsePackage(body: unknown): Promise<ProtectedPackage> {
   if (typeof senderId !== 'string' || senderId === '') throw bad('senderId is required');
   if (typeof createdAt !== 'number' || !Number.isSafeInteger(createdAt) || createdAt <= 0) throw bad('createdAt must be a timestamp in milliseconds');
   if (typeof contentType !== 'string' || contentType.length > 100 || !MIME_TYPE.test(contentType)) throw bad('contentType must be a MIME type');
+  if (ACTIVE_CONTENT.test(contentType)) throw bad('contentType must not be a type that can carry script');
   if (typeof title !== 'string' || title.trim() === '' || title.length > MAX_TITLE_LENGTH) throw bad('title must be 1 to 100 characters');
 
   // The same validator the sender and the recipient run; its message says which field is wrong.
@@ -229,9 +234,19 @@ export function revokePackage(
   if (row.sender_id !== accountId) return 'forbidden';
   if (row.revoked_at !== null) return { notify: [] };
 
-  db.prepare('UPDATE packages SET revoked_at = ? WHERE id = ?').run(now, packageId);
-  // FR-17, NFR-12: the revocation goes in the same audit log as key releases.
-  writeAudit(db, packageId, accountId, 'REVOKED', {}, now);
+  db.exec('BEGIN');
+  try {
+    // Withdrawn means unreadable for good: erase the ciphertext and every wrapped key, keeping only the
+    // metadata the inbox and audit log need (security review, WBS 15.6). Nothing can bring it back.
+    db.prepare("UPDATE packages SET revoked_at = ?, ciphertext = '' WHERE id = ?").run(now, packageId);
+    db.prepare("UPDATE package_recipients SET wrapped_key = '' WHERE package_id = ?").run(packageId);
+    // FR-17, NFR-12: the revocation goes in the same audit log as key releases.
+    writeAudit(db, packageId, accountId, 'REVOKED', {}, now);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
   const recipients = db.prepare('SELECT recipient_id FROM package_recipients WHERE package_id = ?').all(packageId) as { recipient_id: string }[];
   return { notify: recipients.map((r) => r.recipient_id) };
 }

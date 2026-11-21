@@ -204,6 +204,8 @@ test('WBS 12.7, FR-24, FR-17: revocation stops key release, events and answers, 
   // A normal exchange first: a refusal, a release.
   await call(base, viewer, 'POST', `/api/packages/${id}/events`, { kind: 'REFUSED', at: 1, viewerId: 'brian', unmet: ['NUM_VIEWERS'] });
   assert.equal((await call(base, viewer, 'POST', `/api/packages/${id}/key`)).status, 200);
+  // Kept to check below that no audit record ever carries it.
+  const wrapped = (db.prepare('SELECT wrapped_key FROM package_recipients WHERE package_id = ?').get(id) as { wrapped_key: string }).wrapped_key;
 
   // The sender withdraws it: the recipient's open device is told at once.
   const told = viewerPush.next();
@@ -221,8 +223,45 @@ test('WBS 12.7, FR-24, FR-17: revocation stops key release, events and answers, 
   assert.deepEqual(rows.map((r) => [r.kind, r.actor_id]), [
     ['REFUSED', 'brian'], ['KEY_RELEASED', 'brian'], ['REVOKED', 'amaurys'], ['KEY_REFUSED', 'brian'],
   ]);
-  const wrapped = (db.prepare('SELECT wrapped_key FROM package_recipients WHERE package_id = ?').get(id) as { wrapped_key: string }).wrapped_key;
   for (const row of rows) assert.equal(row.detail_json.includes(wrapped), false);
+});
+
+test('security review (WBS 15.6): withdrawing erases the stored ciphertext and every wrapped key for good', async (t) => {
+  const { base, db } = await start(t);
+  const sender = await device(base, 'amaurys');
+  const brian = await device(base, 'brian');
+  await device(base, 'fergie');
+  const id = await sendSealed(sender, ['brian', 'fergie'], 'hi');
+  const stored = () => ({
+    ciphertext: (db.prepare('SELECT ciphertext FROM packages WHERE id = ?').get(id) as { ciphertext: string }).ciphertext,
+    keys: (db.prepare('SELECT wrapped_key FROM package_recipients WHERE package_id = ? ORDER BY recipient_id').all(id) as { wrapped_key: string }[]).map((r) => r.wrapped_key),
+  });
+  // Before: the ciphertext and one wrapped key per recipient are held.
+  const before = stored();
+  assert.ok(before.ciphertext.length > 0);
+  assert.equal(before.keys.filter((k) => k.length > 0).length, 2);
+
+  assert.equal((await call(base, sender, 'POST', `/api/packages/${id}/revoke`)).status, 204);
+
+  // After: nothing that could be decrypted remains on the server, for any recipient.
+  assert.deepEqual(stored(), { ciphertext: '', keys: ['', ''] });
+  // The recipient still sees that it was withdrawn, and still gets the REVOKED refusal, not an empty key.
+  assert.equal((await view(base, brian, id)).revoked, true);
+  assert.deepEqual(await (await call(base, brian, 'POST', `/api/packages/${id}/key`)).json(), { refused: true, reason: 'REVOKED' });
+});
+
+test('security review (WBS 15.6): a package whose type can carry script is refused and nothing is stored', async (t) => {
+  const { base, db } = await start(t);
+  const sender = await device(base, 'amaurys');
+  await device(base, 'brian');
+  const link = await linkIdentities(await sender.api.users(), ['brian'], ALONE);
+  if (!link.ok) throw new Error(link.problems.join('; '));
+  for (const contentType of ['image/svg+xml', 'text/html', 'application/xhtml+xml', 'text/javascript']) {
+    const pkg = await bindPackage({ senderId: 'amaurys', title: 'x', contentType, plaintext: utf8.encode('<svg/>'), restrictions: ALONE, recipients: link.recipients });
+    const res = await call(base, sender, 'POST', '/api/packages', pkg);
+    assert.equal(res.status, 400, contentType);
+  }
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM packages').get() as { n: number }).n, 0);
 });
 
 test('WBS 12.7: the routes refuse callers who are not part of the package', async (t) => {
