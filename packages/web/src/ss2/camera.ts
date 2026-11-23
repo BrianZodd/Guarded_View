@@ -1,4 +1,5 @@
 import { acquireFrontStream } from './cameraSelect.ts';
+import { lumaStats, type LensStats } from './lens.ts';
 
 export interface CameraHandle {
   stream: MediaStream;
@@ -20,21 +21,18 @@ export async function openFrontCamera(video: HTMLVideoElement): Promise<CameraHa
 }
 
 /**
- * FR-05: a covered lens produces frames that are uniformly dark. Mean luma of a 32x24 downsample
- * under OBSTRUCTED_LUMA means "obstructed". The canvas is reused and cleared; no pixels are kept.
+ * FR-05: luma statistics of a 32x24 downsample of the live video, for `looksObstructed` (lens.ts).
+ * The canvas is reused and cleared; no pixels are kept (NFR-24).
  */
 const probe = document.createElement('canvas');
 probe.width = 32;
 probe.height = 24;
-export function meanLuma(video: HTMLVideoElement): number {
+export function lensStats(video: HTMLVideoElement): LensStats {
   const ctx = probe.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return 255;
+  if (!ctx) return { meanLuma: 255, lumaSpread: 255 };
   ctx.drawImage(video, 0, 0, 32, 24);
   const { data } = ctx.getImageData(0, 0, 32, 24);
-  let sum = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    sum += 0.299 * (data[i] ?? 0) + 0.587 * (data[i + 1] ?? 0) + 0.114 * (data[i + 2] ?? 0);
-  }
+  const stats = lumaStats(data);
   ctx.clearRect(0, 0, 32, 24);
-  return sum / (data.length / 4);
+  return stats;
 }

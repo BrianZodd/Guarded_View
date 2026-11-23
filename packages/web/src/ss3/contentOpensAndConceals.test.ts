@@ -5,7 +5,8 @@ import {
   ScriptedAssessor, assessmentWithFaces, encryptContent, generateContentKey,
 } from '@guarded-view/core';
 import type {
-  AccessDecision, PackageView, PermitResponse, RestrictionSet, SituationalAssessment, ViewerState,
+  AccessDecision, AssessmentRequest, Assessor, PackageView, PermitResponse, RestrictionSet, SituationalAssessment,
+  ViewerState,
 } from '@guarded-view/core';
 import { resetKeyGate } from './keyGate.ts';
 import { TICK_MS, useViewerSession, type ViewerApi, type ViewerSession } from './useViewerSession.ts';
@@ -101,7 +102,7 @@ async function tick(): Promise<void> {
 
 async function open(
   script: SituationalAssessment[], viewerId = VIEWER, restrictions: RestrictionSet = RESTRICTIONS,
-  recordSaConsent: boolean | undefined = undefined,
+  recordSaConsent: boolean | undefined = undefined, assessor: Assessor = new ScriptedAssessor(script),
 ): Promise<Run> {
   const key = await generateContentKey();
   const enc = await encryptContent(key, new TextEncoder().encode(SECRET), 'content-pkg', restrictions);
@@ -116,7 +117,6 @@ async function open(
   const states: ViewerState[] = [];
   const decisions: AccessDecision[] = [];
   current = null;
-  const assessor = new ScriptedAssessor(script);
   let permit: PermitResponse | null = null;
   function Viewer(): ReturnType<typeof createElement> {
     const s = useViewerSession(pkg, assessor, viewerId, recordSaConsent, permit, api, () => Promise.resolve(key),
@@ -291,7 +291,8 @@ describe('M14: each of the nine patent restriction types through the real viewer
     ['ALLOWED_LOCATION', only({ type: 'ALLOWED_LOCATION', ...HOME, radiusM: 100 }), ok(), AWAY, VIEWER, undefined],
     ['NO_EXT_RECORDING', only({ type: 'NO_EXT_RECORDING' }), ok(), PHONE, VIEWER, undefined],
     ['NO_EXT_DISPLAY', only({ type: 'NO_EXT_DISPLAY' }), ok(), PROJECTOR, VIEWER, undefined],
-    // The scripted reading carries a frame; live capture still requires RECORD_SA and consent.
+    // The scripted reading always carries a frame. The block at the end of this file checks the live
+    // path, where SS2 keeps a frame only when the viewer asks for one (keepFrame).
     ['RECORD_SA', only({ type: 'RECORD_SA' }), ok({ frameJpeg: FRAME }), CAMERA_DENIED, VIEWER, true],
   ];
 
@@ -324,5 +325,64 @@ describe('M14: each of the nine patent restriction types through the real viewer
     expect(run.states.every((s) => s !== 'VISIBLE')).toBe(true);
     expect(created).toEqual([]);
     expect(run.decisions.at(-1)?.verdicts[0]).toMatchObject({ type: 'VIEW_TOGETHER', status: 'UNSATISFIED', reason: 'NOT_IMPLEMENTED' });
+  });
+});
+
+/*
+ * M4 follow-up (2026-11-15): the RECORD_SA finding from 2026-11-08, re-checked on main after PR #17.
+ * The real SS2 (`ss2/browserAssessor.ts`) captures a frame only when the request sets keepFrame. This
+ * assessor behaves the same way, so a package under RECORD_SA can open only if the viewer asks for the
+ * frame. Before PR #17 the viewer always asked keepFrame: false and these packages never opened.
+ */
+class FrameOnRequestAssessor implements Assessor {
+  readonly requests: AssessmentRequest[] = [];
+  private index = 0;
+  constructor(private readonly script: SituationalAssessment[]) {}
+  assess(req: AssessmentRequest): Promise<SituationalAssessment> {
+    this.requests.push(req);
+    const item = this.script[Math.min(this.index, this.script.length - 1)] as SituationalAssessment;
+    this.index += 1;
+    if (req.keepFrame) return Promise.resolve(item);
+    const { frameJpeg: _dropped, ...withoutFrame } = item;
+    return Promise.resolve(withoutFrame);
+  }
+  stop(): Promise<void> { return Promise.resolve(); }
+}
+
+describe('M4 follow-up: RECORD_SA with an assessor that keeps a frame only when asked, like the real SS2', () => {
+  const FRAME = new Uint8Array([0xff, 0xd8, 0xff]);
+  const RECORD_SA: RestrictionSet = { version: 1, restrictions: [{ type: 'RECORD_SA' }] };
+
+  it('FR-05, FR-20, claim 11: with consent the viewer asks for a frame and the content opens', async () => {
+    const assessor = new FrameOnRequestAssessor([ok({ frameJpeg: FRAME })]);
+    const run = await open([ok()], VIEWER, RECORD_SA, true, assessor);
+    expect(assessor.requests.length).toBeGreaterThan(0);
+    expect(assessor.requests.every((r) => r.keepFrame)).toBe(true);
+    expect(await shown(run)).toBe(SECRET);
+  });
+
+  it('FR-23, NFR-21: with consent but no frame (camera denied), it stays hidden and only RECORD_SA is unmet', async () => {
+    const assessor = new FrameOnRequestAssessor([ok({ frameJpeg: FRAME }), CAMERA_DENIED]);
+    const run = await open([ok()], VIEWER, RECORD_SA, true, assessor);
+    expect(await shown(run)).toBe(SECRET);
+    await tick();
+    expect(HIDDEN).toContain(run.session().state);
+    expect(await shown(run)).toBeNull();
+    expect(run.decisions.at(-1)?.unmet).toEqual(['RECORD_SA']);
+  });
+
+  it('FR-06, NFR-24: consent refused means no frame is ever asked for and nothing opens', async () => {
+    const assessor = new FrameOnRequestAssessor([ok({ frameJpeg: FRAME })]);
+    const run = await open([ok()], VIEWER, RECORD_SA, false, assessor);
+    expect(assessor.requests.every((r) => !r.keepFrame)).toBe(true);
+    expect(HIDDEN).toContain(run.session().state);
+    expect(created).toEqual([]);
+  });
+
+  it('NFR-24: a package without RECORD_SA never asks for a frame, even with consent, and still opens', async () => {
+    const assessor = new FrameOnRequestAssessor([ok({ frameJpeg: FRAME })]);
+    const run = await open([ok()], VIEWER, RESTRICTIONS, true, assessor);
+    expect(assessor.requests.every((r) => !r.keepFrame)).toBe(true);
+    expect(await shown(run)).toBe(SECRET);
   });
 });
