@@ -4,7 +4,7 @@
   "description": "Privacy-preserving content sharing with situational-awareness access control.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#111827",
-  "theme_color": "#1f2937",
-  "icons": []
+  "background_color": "#f3f5f8",
+  "theme_color": "#0c2343",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }
