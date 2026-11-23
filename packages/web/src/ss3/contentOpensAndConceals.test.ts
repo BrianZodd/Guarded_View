@@ -5,7 +5,8 @@ import {
   ScriptedAssessor, assessmentWithFaces, encryptContent, generateContentKey,
 } from '@guarded-view/core';
 import type {
-  AccessDecision, AssessmentRequest, Assessor, PackageView, RestrictionSet, SituationalAssessment, ViewerState,
+  AccessDecision, AssessmentRequest, Assessor, PackageView, PermitResponse, RestrictionSet, SituationalAssessment,
+  ViewerState,
 } from '@guarded-view/core';
 import { resetKeyGate } from './keyGate.ts';
 import { TICK_MS, useViewerSession, type ViewerApi, type ViewerSession } from './useViewerSession.ts';
@@ -71,7 +72,14 @@ const readBlob = (b: Blob): Promise<string> => new Promise((resolve, reject) => 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
-interface Run { session(): ViewerSession; states: ViewerState[]; decisions: AccessDecision[]; requestKey: ReturnType<typeof vi.fn> }
+interface Run {
+  session(): ViewerSession;
+  states: ViewerState[];
+  decisions: AccessDecision[];
+  requestKey: ReturnType<typeof vi.fn>;
+  sendEvent: ReturnType<typeof vi.fn>;
+  answer(permit: PermitResponse): Promise<void>;
+}
 
 let current: ViewerSession | null = null;
 
@@ -104,12 +112,14 @@ async function open(
     revoked: false, viewerTotal: 0,
   };
   const requestKey = vi.fn(() => Promise.resolve('wrapped-key'));
-  const api = { requestKey, sendEvent: vi.fn(() => Promise.resolve()), reportViewers: vi.fn(() => Promise.resolve()) } as unknown as ViewerApi;
+  const sendEvent = vi.fn(() => Promise.resolve());
+  const api = { requestKey, sendEvent, reportViewers: vi.fn(() => Promise.resolve()) } as unknown as ViewerApi;
   const states: ViewerState[] = [];
   const decisions: AccessDecision[] = [];
   current = null;
+  let permit: PermitResponse | null = null;
   function Viewer(): ReturnType<typeof createElement> {
-    const s = useViewerSession(pkg, assessor, viewerId, recordSaConsent, null, api, () => Promise.resolve(key),
+    const s = useViewerSession(pkg, assessor, viewerId, recordSaConsent, permit, api, () => Promise.resolve(key),
       (d, st) => { decisions.push(d); states.push(st); });
     current = s;
     return createElement('span', null, s.state);
@@ -118,7 +128,17 @@ async function open(
   document.body.appendChild(container);
   await act(async () => { root = createRoot(container as HTMLDivElement); root.render(createElement(Viewer)); });
   await settle();
-  return { session: () => current as unknown as ViewerSession, states, decisions, requestKey };
+  return { session: () => current as unknown as ViewerSession, states, decisions, requestKey, sendEvent,
+    async answer(value) {
+      permit = value;
+      await act(async () => {
+        current?.send(value.decision === 'DENY' ? { kind: 'PERMIT_DENIED' }
+          : { kind: 'PERMIT_GRANTED', removed: value.decision === 'REMOVE' ? value.remove : [] });
+        root?.render(createElement(Viewer));
+      });
+      await settle();
+    },
+  };
 }
 
 /** What the recipient can see right now: the decrypted text, or null when nothing is shown. */
@@ -162,6 +182,7 @@ describe('M11: content opens when permitted and conceals when conditions fail', 
   const failures: [string, SituationalAssessment, string][] = [
     ['a second person enters the frame', SECOND_PERSON, 'NUM_VIEWERS'],
     ['the viewer looks away (no face)', NOBODY, 'NUM_VIEWERS'],
+    ['the camera is obstructed', ok({ camera: { status: 'obstructed', faces: [], frame: { width: 640, height: 480 }, inferenceMs: 0 } }), 'NUM_VIEWERS'],
     ['camera permission is revoked', CAMERA_DENIED, 'NUM_VIEWERS'],
     ['the camera stops sending frames', CAMERA_STALE, 'NUM_VIEWERS'],
     ['the device leaves the allowed location', AWAY, 'ALLOWED_LOCATION'],
@@ -221,6 +242,39 @@ describe('M11: content opens when permitted and conceals when conditions fail', 
     // The walk-through ends hidden, so every URL that was handed out has been revoked.
     expect(created.every((u) => revoked.includes(u))).toBe(true);
     // The key is fetched once per session, not once per reopening (contract 2).
+    expect(run.requestKey).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WBS 13.2 single-recipient rehearsal (scripted sensors and transport)', () => {
+  it('FR-21, FR-23, FR-24, FR-25: conceal, recover, deny, remove and revoke through the real crypto gate', async () => {
+    const alone: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }] };
+    const run = await open([ok(), SECOND_PERSON, ok(), CAMERA_STALE, ok(), SECOND_PERSON], VIEWER, alone);
+    expect(await shown(run)).toBe(SECRET);
+    for (const expected of [null, SECRET, null, SECRET, null]) {
+      await tick();
+      expect(await shown(run)).toBe(expected);
+    }
+    expect(run.sendEvent).toHaveBeenCalledWith('content-pkg', expect.objectContaining({
+      kind: 'PERMIT_REQUEST', viewerId: VIEWER, unmet: ['NUM_VIEWERS'],
+    }));
+    await run.answer({ decision: 'DENY' });
+    await tick();
+    expect(await shown(run)).toBeNull();
+    // The current reading still has two faces. Removal changes evaluation, never original AES AAD.
+    await run.answer({ decision: 'REMOVE', remove: ['NUM_VIEWERS'] });
+    expect(await shown(run)).toBe(SECRET);
+    const url = run.session().objectUrl;
+    await act(async () => { run.session().send({ kind: 'REVOKED' }); });
+    expect(run.session().state).toBe('REVOKED');
+    expect(await shown(run)).toBeNull();
+    expect(revoked).toContain(url);
+    const releases = created.length;
+    await run.answer({ decision: 'REMOVE', remove: ['NUM_VIEWERS'] });
+    await tick();
+    expect(run.session().state).toBe('REVOKED');
+    expect(created).toHaveLength(releases);
+    expect(created.every(u => revoked.includes(u))).toBe(true);
     expect(run.requestKey).toHaveBeenCalledTimes(1);
   });
 });

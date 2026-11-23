@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
   ScriptedAssessor, assessmentWithFaces,
-  type AccessDecision, type Assessor, type PackageView, type RestrictionSet,
+  type AccessDecision, type Assessor, type PackageView, type RestrictionSet, type RestrictionType, type VerdictReason,
 } from '@guarded-view/core';
 import { createFakeServer, type FakeServer } from '../api.fake.ts';
 import { ApiError } from '../api.http.ts';
@@ -194,6 +194,18 @@ describe('protected viewer (WBS 14.1)', () => {
     const no = container.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1]!;
     await click(no);
     expect(button('Start camera').disabled).toBe(false);
+  });
+
+  it('NFR-05, FR-25: before the camera starts, the recipient is told what an unlock request tells the sender', async () => {
+    // Without a location rule: the rule not met and the number of people, nothing about where they are.
+    const plain = await sendFrom('amaurys', ['brian']);
+    await open('brian', plain, [1]);
+    await until(() => text().includes('how many people the camera saw'));
+    expect(text().includes('where you are')).toBe(false);
+    // With one, the recipient is also told their location goes to the sender.
+    const placed = await sendFrom('amaurys', ['brian'], { version: 1, restrictions: [{ type: 'ALLOWED_LOCATION', lat: 26.37, lon: -80.1, radiusM: 100 }] });
+    await open('brian', placed, [1]);
+    await until(() => text().includes('how many people the camera saw, and where you are'));
   });
 
   it('WBS 12.4: an unlock the sender gave while the recipient was away applies when they next open it', async () => {
@@ -414,6 +426,40 @@ describe('protected viewer (WBS 14.1)', () => {
     await click(button('No'));
     await until(() => text().includes('You declined to let the sender see your surroundings.'));
     expect(shownImage()).toBeNull();
+  });
+
+  it('FR-01, NFR-19: every reason the engine can give is shown in its own plain sentence', () => {
+    // One restriction of each authorable kind, so each reason has the restriction it belongs to.
+    const set: RestrictionSet = { version: 1, restrictions: [
+      { type: 'NUM_VIEWERS', max: 1 }, { type: 'MAX_VIEWERS', max: 3 }, { type: 'ALLOW_PEOPLE', people: ['brian'] },
+      { type: 'DENY_PEOPLE', people: ['fergie'] }, { type: 'VIEW_TOGETHER', people: ['brian'] },
+      { type: 'ALLOWED_LOCATION', lat: 26.37, lon: -80.1, radiusM: 100 }, { type: 'NO_EXT_RECORDING' },
+      { type: 'NO_EXT_DISPLAY' }, { type: 'RECORD_SA' },
+    ] };
+    const view = { id: 'p', restrictions: set } as PackageView;
+    // Every VerdictReason in core/src/decision.ts except OK, with a restriction that can produce it.
+    const reasons: Array<[RestrictionType, VerdictReason]> = [
+      ['NUM_VIEWERS', 'CAMERA_DENIED'], ['NUM_VIEWERS', 'CAMERA_UNAVAILABLE'], ['NUM_VIEWERS', 'NO_FACE'],
+      ['NUM_VIEWERS', 'TOO_MANY_FACES'], ['MAX_VIEWERS', 'VIEWER_LIMIT_REACHED'], ['ALLOW_PEOPLE', 'NOT_ALLOWED_PERSON'],
+      ['DENY_PEOPLE', 'DENIED_PERSON'], ['ALLOWED_LOCATION', 'LOCATION_DENIED'], ['ALLOWED_LOCATION', 'LOCATION_UNAVAILABLE'],
+      ['ALLOWED_LOCATION', 'WRONG_LOCATION'], ['NO_EXT_RECORDING', 'RECORDING_DEVICE'],
+      ['NO_EXT_RECORDING', 'RECORDING_CHECK_UNAVAILABLE'], ['NO_EXT_DISPLAY', 'EXTERNAL_DISPLAY'],
+      ['NO_EXT_DISPLAY', 'DISPLAY_UNKNOWN'], ['RECORD_SA', 'CONSENT_REFUSED'], ['VIEW_TOGETHER', 'NOT_IMPLEMENTED'],
+      ['ALLOWED_LOCATION', 'OFFLINE'],
+    ];
+    const shown = reasons.map(([type, reason]) => {
+      const decision: AccessDecision = { at: 0, allow: false, unmet: [type], latencyMs: 1, verdicts: [{ type, status: 'UNKNOWN', reason }] };
+      const lines = overlayLines(view, null, 'CONCEALED', decision, true, null);
+      expect(lines).toHaveLength(1);
+      const line = lines[0]!;
+      // A specific sentence, not the catch-all, and nothing a non-technical reader would not know.
+      expect(line === 'This cannot be shown right now.').toBe(false);
+      expect(/[A-Z]{2,}_|UNKNOWN|UNSATISFIED|verdict|null|undefined/.test(line)).toBe(false);
+      expect(line.endsWith('.')).toBe(true);
+      return line;
+    });
+    // Seventeen reasons, seventeen different sentences.
+    expect(new Set(shown).size).toBe(reasons.length);
   });
 
   it('overlay wording: one line per unmet restriction, and the offline case', () => {

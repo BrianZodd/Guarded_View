@@ -34,6 +34,12 @@ export const LABELS: Record<AuthorableType, { label: string; note?: string }> = 
   },
 };
 
+/** The restrictions of one earlier send, offered for reuse (FR-13). */
+export interface EarlierSet {
+  title: string;
+  set: RestrictionSet;
+}
+
 interface RestrictionBuilderProps {
   draft: RestrictionDraft;
   /** React's state setter; always called with an updater so late answers (like location) never undo newer edits. */
@@ -45,9 +51,11 @@ interface RestrictionBuilderProps {
   /** Accounts the sender can name in ALLOW_PEOPLE / DENY_PEOPLE. */
   people: string[];
   recipients: string[];
+  /** The sender's earlier sends, newest first; each button copies that send's restrictions (FR-13). */
+  earlier?: EarlierSet[];
 }
 
-export function RestrictionBuilder({ draft, setDraft, errors, built, people, recipients }: RestrictionBuilderProps) {
+export function RestrictionBuilder({ draft, setDraft, errors, built, people, recipients, earlier = [] }: RestrictionBuilderProps) {
   // Saved presets are read once from this device's storage.
   const [saved, setSaved] = useState<SavedPreset[]>(() => loadSavedPresets());
   const [presetName, setPresetName] = useState('');
@@ -121,6 +129,15 @@ export function RestrictionBuilder({ draft, setDraft, errors, built, people, rec
           <button type="button" key={`saved:${p.name}`} onClick={() => setDraft((d) => draftFromSet(p.set, d))}>{p.name}</button>
         ))}
       </div>
+      {earlier.length > 0 && (
+        <div className="chips" role="group" aria-label="Same as an earlier send">
+          {earlier.map((e, i) => (
+            <button type="button" className="secondary" key={`earlier:${i}`} onClick={() => setDraft((d) => draftFromSet(e.set, d))}>
+              Same as “{e.title}”
+            </button>
+          ))}
+        </div>
+      )}
 
       {AUTHORABLE_TYPES.map((type) => (
         <div className="restriction" key={type}>
