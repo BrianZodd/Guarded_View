@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ViewerEvent, ViewerState } from '@guarded-view/core';
-import { SecureRenderer, type SecureRendererProps } from './SecureRenderer.tsx';
+import { SecureRenderer, UNFOCUSED_TEXT, type SecureRendererProps } from './SecureRenderer.tsx';
 
 /*
  * The renderer is the only component allowed to put decrypted content on screen. These tests read
@@ -144,11 +144,24 @@ describe('SecureRenderer', () => {
     });
     expect(img()).toBeNull();
     expect(send).toHaveBeenCalledTimes(1);
-    expect(overlay()?.textContent).toBe('Hidden while this window is in the background.');
+    expect(overlay()?.textContent).toContain(UNFOCUSED_TEXT);
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
     });
     expect(img()).not.toBeNull();
+  });
+
+  it('FR-23, NFR-19: while unfocused but on screen, even when already concealed, it says to tap rather than repeat the refusal', async () => {
+    await render({ state: 'CONCEALED', overlay: 'We cannot see you.' });
+    await act(async () => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    expect(overlay()?.textContent).toContain(UNFOCUSED_TEXT);
+    expect(overlay()?.querySelector('button')?.textContent).toBe('Show it');
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(overlay()?.textContent).toBe('We cannot see you.');
   });
 
   it('a hidden page while already concealed sends nothing', async () => {

@@ -155,7 +155,7 @@ async function tick(times = 1): Promise<void> {
 }
 
 async function mount(opts: {
-  assessor?: Assessor;
+  assessor?: Assessor | null;
   pkg?: PackageView;
   api?: FakeApi;
   unwrap?: (wrapped: string) => Promise<CryptoKey>;
@@ -169,7 +169,7 @@ async function mount(opts: {
   let current: ViewerSession | null = null;
   let props: HarnessProps = {
     pkg: opts.pkg ?? PKG,
-    assessor: opts.assessor ?? new ScriptedAssessor([assessmentWithFaces(1)]),
+    assessor: opts.assessor === undefined ? new ScriptedAssessor([assessmentWithFaces(1)]) : opts.assessor,
     viewerId: opts.viewerId ?? 'brian',
     recordSaConsent: opts.recordSaConsent,
     permit: opts.permit ?? null,
@@ -623,6 +623,20 @@ describe('SS3 viewer session', () => {
       expect(h.session().state).toBe('VISIBLE');
       expect(releases()).toBe(2);
       expect(kindsSent(h.api)).toEqual(['DISPLAYED', 'CONCEALED', 'DISPLAYED']);
+      noUrlOutsideVisible();
+    });
+
+    it('focus lost before the camera is ready (the permission prompt) keeps it concealed and unreported until focus returns', async () => {
+      const h = await mount({ assessor: null });
+      await act(async () => { window.dispatchEvent(new Event('blur')); });
+      await h.rerender({ assessor: new ScriptedAssessor([assessmentWithFaces(1)]) });
+      await tick(3);
+      expect(h.session().state).toBe('CONCEALED');
+      expect(log.filter((l) => l.startsWith('gate release'))).toHaveLength(0);
+      expect(kindsSent(h.api)).not.toContain('DISPLAYED');
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      await tick();
+      expect(h.session().state).toBe('VISIBLE');
       noUrlOutsideVisible();
     });
   });

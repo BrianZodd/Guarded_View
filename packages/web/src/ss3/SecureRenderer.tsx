@@ -41,8 +41,12 @@ const prevent = (e: SyntheticEvent): void => e.preventDefault();
 
 const pageHiddenNow = (): boolean => document.visibilityState === 'hidden';
 
+/** On screen but not focused (a permission prompt, another window): touching the page is what brings it back. */
+export const UNFOCUSED_TEXT = 'Tap here to show it again. It stays hidden while another window or pop-up has the screen.';
+
 export function SecureRenderer({ state, objectUrl, contentType, send, overlay, alt = '' }: SecureRendererProps) {
   const [pageHidden, setPageHidden] = useState(pageHiddenNow);
+  const [unfocused, setUnfocused] = useState(false);
   const stateRef = useRef(state);
   const sendRef = useRef(send);
   stateRef.current = state;
@@ -52,28 +56,28 @@ export function SecureRenderer({ state, objectUrl, contentType, send, overlay, a
     // A disallowing DECISION is the machine's existing way out of VISIBLE; it conceals through the
     // hook's `transition`, which drops the plaintext (ordering contract 1). The hook also withholds
     // release and the DISPLAYED report until focus returns, so the overlay and the audit agree.
-    const hide = (): void => {
-      setPageHidden(true);
+    const conceal = (): void => {
       if (stateRef.current === 'VISIBLE') {
         sendRef.current?.({ kind: 'DECISION', decision: { at: Date.now(), allow: false, verdicts: [], unmet: [], latencyMs: 0 } });
       }
     };
     const onVisibility = (): void => {
-      if (pageHiddenNow()) hide();
-      else setPageHidden(false);
+      setPageHidden(pageHiddenNow());
+      if (pageHiddenNow()) conceal();
     };
-    const onFocus = (): void => setPageHidden(pageHiddenNow());
+    const onBlur = (): void => { setUnfocused(true); conceal(); };
+    const onFocus = (): void => setUnfocused(false);
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('blur', hide);
+    window.addEventListener('blur', onBlur);
     window.addEventListener('focus', onFocus);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('blur', hide);
+      window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);
     };
   }, []);
 
-  const show = state === 'VISIBLE' && objectUrl !== null && !pageHidden && isRenderable(contentType);
+  const show = state === 'VISIBLE' && objectUrl !== null && !pageHidden && !unfocused && isRenderable(contentType);
 
   return (
     <div className="gv-secure" data-state={state}>
@@ -88,7 +92,14 @@ export function SecureRenderer({ state, objectUrl, contentType, send, overlay, a
         />
       ) : (
         <div role="status" className="gv-overlay">
-          {pageHidden && state === 'VISIBLE' ? 'Hidden while this window is in the background.' : (overlay ?? 'Content concealed')}
+          {pageHidden && state === 'VISIBLE' ? 'Hidden while this window is in the background.'
+            : unfocused && !pageHidden && state !== 'REVOKED' && state !== 'CLOSED' ? (
+              <div>
+                <p>{UNFOCUSED_TEXT}</p>
+                {/* The tap itself returns focus on Android; window.focus() covers a desktop click. */}
+                <button type="button" className="secondary" onClick={() => window.focus()}>Show it</button>
+              </div>
+            ) : (overlay ?? 'Content concealed')}
         </div>
       )}
     </div>

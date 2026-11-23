@@ -194,20 +194,29 @@ export function useViewerSession(
       }
     };
     const onVisibility = (): void => { if (document.visibilityState === 'hidden') failClosed(); };
-    const onBlur = (): void => { unfocused.current = true; failClosed(); };
-    const onFocus = (): void => { unfocused.current = false; };
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('blur', onBlur);
-    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', failClosed);
     void tick();
     return () => {
       cancelled = true; clearTimeout(timer); clearTimeout(bound);
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('blur', onBlur);
-      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', failClosed);
       failClosed();
     };
   }, [assessor, pkg, viewerId, recordSaConsent, permit]);
+
+  // Tracked from mount, not from when the camera is ready: the camera's own permission prompt takes focus
+  // before the assessor exists, and on Android no focus event follows until the page is touched.
+  useEffect(() => {
+    const onBlur = (): void => { unfocused.current = true; };
+    const onFocus = (): void => { unfocused.current = false; };
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
 
   useEffect(() => () => { disarmGate(); keyArmed.current = false; void assessor?.stop(); }, [assessor, pkg]);
 
