@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { ApiError } from '../api.http.ts';
 import type { ApiClient } from '../api.ts';
 import type { createDeviceIdentity } from '../ss1/deviceIdentity.ts';
+import { BrandMark } from './BrandMark.tsx';
 
 /**
  * Registration and sign-in (FR-13, FR-14). One browser profile holds one account's device keys: a new
@@ -92,7 +93,7 @@ export function SignIn({ api, device, initialName = '', notice = null, onSignedI
 
   return (
     <main>
-      <h1>Guarded View</h1>
+      <h1><BrandMark full /></h1>
       <form
         className="card"
         onSubmit={(e: FormEvent) => { e.preventDefault(); void submit('login'); }}
