@@ -7,19 +7,15 @@ let detector: ObjectDetector | null = null;
 export async function getObjectDetector(): Promise<ObjectDetector> {
   if (detector) return detector;
   const vision = await FilesetResolver.forVisionTasks('/models/wasm');
-  const make = (delegate: 'GPU' | 'CPU') =>
-    ObjectDetector.createFromOptions(vision, {
-      baseOptions: { modelAssetPath: '/models/efficientdet_lite0.tflite', delegate },
-      runningMode: 'VIDEO',
-      // Deliberately low: the engine applies objectScoreThreshold and the label set itself.
-      scoreThreshold: 0.3,
-      maxResults: 10,
-    });
-  try {
-    detector = await make('GPU');
-  } catch {
-    detector = await make('CPU');
-  }
+  // CPU only: on a Galaxy S23 the GPU delegate loaded without error and then returned no detections on
+  // every frame, which reads as "checked, no phone" and fails open. One pass every 2 s is cheap on the CPU.
+  detector = await ObjectDetector.createFromOptions(vision, {
+    baseOptions: { modelAssetPath: '/models/efficientdet_lite0.tflite', delegate: 'CPU' },
+    runningMode: 'VIDEO',
+    // Deliberately low: the engine applies objectScoreThreshold and the label set itself.
+    scoreThreshold: 0.3,
+    maxResults: 10,
+  });
   return detector;
 }
 

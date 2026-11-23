@@ -55,10 +55,9 @@ describe('NO_EXT_RECORDING detector (FR-18, patent 7, claim 9)', () => {
     expect((await assessObjects(video, 1000)).status).toBe('unavailable');
   });
 
-  it('falls back to the CPU delegate when the GPU delegate fails', async () => {
-    h.create.mockRejectedValueOnce(new Error('no gpu')).mockResolvedValueOnce({ detectForVideo: h.detectForVideo });
+  it('NFR-21: loads on the CPU delegate only, since a GPU delegate can load and then see nothing', async () => {
     h.detectForVideo.mockReturnValue({ detections: [] });
     expect((await assessObjects(video, 1000)).status).toBe('ok');
-    expect(h.create.mock.calls.map((c) => c[1].baseOptions.delegate)).toEqual(['GPU', 'CPU']);
+    expect(h.create.mock.calls.map((c) => c[1].baseOptions.delegate)).toEqual(['CPU']);
   });
 });
