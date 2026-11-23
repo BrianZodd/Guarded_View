@@ -5,13 +5,13 @@ import type {
   ObjectAssessment,
   SituationalAssessment,
 } from '@guarded-view/core';
-import { meanLuma, openFrontCamera, type CameraHandle } from './camera.ts';
+import { lensStats, openFrontCamera, type CameraHandle } from './camera.ts';
+import { looksObstructed } from './lens.ts';
 import { detectFaces, getFaceDetector } from './faceDetector.ts';
 import { assessLocation } from './location.ts';
 import { assessDisplay } from './display.ts';
 import { assessObjects } from './objectDetector.ts';
 
-const OBSTRUCTED_LUMA = 20;
 const STALE_MS = 2500;
 
 /**
@@ -68,7 +68,8 @@ export class BrowserAssessor implements Assessor {
     if (this.lastFrameTime && performance.now() - this.lastFrameTime > STALE_MS) {
       return { ...base, status: 'stale' };
     }
-    if (meanLuma(this.video) < OBSTRUCTED_LUMA) return { ...base, status: 'obstructed' };
+    // FR-05: dark, or flat with light through a finger; no face detection on a covered lens.
+    if (looksObstructed(lensStats(this.video))) return { ...base, status: 'obstructed' };
     const det = await getFaceDetector();
     const faces = detectFaces(det, this.video, performance.now());
     return { ...base, status: 'ok', faces, inferenceMs: Math.round(performance.now() - t0) };
