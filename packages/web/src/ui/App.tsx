@@ -12,6 +12,7 @@ import { createBrowserAssessor } from '../ss2/browserAssessor.ts';
 import { E2EDemo } from '../ss3/E2EDemo.tsx';
 import { RendererDemo } from '../ss3/RendererDemo.tsx';
 import { Audit } from './Audit.tsx';
+import { BrandMark } from './BrandMark.tsx';
 import { Compose } from './Compose.tsx';
 import { Inbox } from './Inbox.tsx';
 import { restoreRequests } from './pendingRequests.ts';
@@ -245,7 +246,7 @@ function Shell({ api: rawApi, self, unwrap, onSignOut, renewing = false }: Shell
   return (
     <>
       <header className="topbar">
-        <strong>Guarded View</strong>
+        <BrandMark />
         <nav aria-label="Main">
           <button
             type="button"

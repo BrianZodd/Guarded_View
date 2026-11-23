@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ objects: vi.fn(), display: vi.fn() }));
+const h = vi.hoisted(() => ({ objects: vi.fn(), display: vi.fn(), lens: vi.fn(), faces: vi.fn() }));
 
-vi.mock('./camera.ts', () => ({ meanLuma: () => 128, openFrontCamera: vi.fn() }));
-vi.mock('./faceDetector.ts', () => ({ getFaceDetector: async () => ({}), detectFaces: () => [] }));
+vi.mock('./camera.ts', () => ({ lensStats: h.lens, openFrontCamera: vi.fn() }));
+vi.mock('./faceDetector.ts', () => ({ getFaceDetector: async () => ({}), detectFaces: h.faces }));
 vi.mock('./location.ts', () => ({ assessLocation: async () => ({ status: 'unsupported' }) }));
 vi.mock('./display.ts', () => ({ assessDisplay: h.display }));
 vi.mock('./objectDetector.ts', () => ({ assessObjects: h.objects }));
@@ -24,6 +24,10 @@ async function running(): Promise<BrowserAssessor> {
 beforeEach(() => {
   h.objects.mockReset();
   h.display.mockReset();
+  h.lens.mockReset();
+  h.lens.mockReturnValue({ meanLuma: 128, lumaSpread: 40 });
+  h.faces.mockReset();
+  h.faces.mockReturnValue([]);
 });
 
 describe('BrowserAssessor objects and display wiring (FR-18, NFR-21)', () => {
@@ -56,5 +60,33 @@ describe('BrowserAssessor objects and display wiring (FR-18, NFR-21)', () => {
     h.display.mockResolvedValue({ status: 'ok', isExtended: false, screens: [{ isInternal: true }] });
     const sa = await (await running()).assess({ ...REQ, needObjects: false, needDisplay: true });
     expect(sa.display?.screens).toEqual([{ isInternal: true }]);
+  });
+});
+
+describe('BrowserAssessor covered lens (FR-05)', () => {
+  it('FR-05: a finger over the lens with light through it reports obstructed and runs no face detection', async () => {
+    h.lens.mockReturnValue({ meanLuma: 62, lumaSpread: 2.5 });
+    const sa = await (await running()).assess({ ...REQ, needObjects: false });
+    expect(sa.camera.status).toBe('obstructed');
+    expect(h.faces).not.toHaveBeenCalled();
+  });
+
+  it('FR-05: a dark lens reports obstructed', async () => {
+    h.lens.mockReturnValue({ meanLuma: 9, lumaSpread: 1 });
+    const sa = await (await running()).assess({ ...REQ, needObjects: false });
+    expect(sa.camera.status).toBe('obstructed');
+  });
+
+  it('a clear view with detail runs face detection and reports ok', async () => {
+    const sa = await (await running()).assess({ ...REQ, needObjects: false });
+    expect(sa.camera.status).toBe('ok');
+    expect(h.faces).toHaveBeenCalledTimes(1);
+  });
+
+  it('NFR-21: an obstructed camera also makes the object check unavailable', async () => {
+    h.lens.mockReturnValue({ meanLuma: 62, lumaSpread: 2.5 });
+    const sa = await (await running()).assess(REQ);
+    expect(sa.objects).toEqual({ status: 'unavailable', detections: [] });
+    expect(h.objects).not.toHaveBeenCalled();
   });
 });
