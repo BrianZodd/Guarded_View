@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AccountEntry, RestrictionSet } from '@guarded-view/core';
+import { canonicalize, type AccountEntry, type PackageSummary, type RestrictionSet } from '@guarded-view/core';
 import { ApiError } from '../api.http.ts';
 import type { ApiClient } from '../api.ts';
 import { ContentStep, contentReady, type ComposeContent } from './ContentStep.tsx';
 import { linkIdentities, type LinkResult, type LinkedRecipient } from './identityLinker.ts';
 import { PreSendSummary } from './PreSendSummary.tsx';
 import { RecipientsStep } from './RecipientsStep.tsx';
-import { RestrictionBuilder } from './RestrictionBuilder.tsx';
+import { RestrictionBuilder, type EarlierSet } from './RestrictionBuilder.tsx';
 import { buildRestrictionSet, emptyDraft, type RestrictionDraft } from './restrictionForm.ts';
 
 /**
@@ -29,8 +29,8 @@ export interface ComposeResult {
 }
 
 interface ComposeProps {
-  /** Only the account list is needed here. */
-  api: Pick<ApiClient, 'users'>;
+  /** The account list, and the inbox when there is one, to offer the restrictions of earlier sends (FR-13). */
+  api: Pick<ApiClient, 'users'> & Partial<Pick<ApiClient, 'inbox'>>;
   /** The signed-in account, left out of the recipient list. */
   self: string;
   /** Leave the flow: cancel on step 1, or after a successful send. */
@@ -43,6 +43,34 @@ interface ComposeProps {
 
 export const STEP_NAMES = ['Content', 'Recipients', 'Restrictions', 'Review'] as const;
 
+// How many earlier sends step 3 offers to copy restrictions from.
+const MAX_EARLIER = 5;
+
+/**
+ * FR-13: the restriction sets of this account's own earlier sends, newest first, one per distinct set,
+ * so the sender can reuse one without saving it as a preset first. Withdrawn sends count too: the
+ * restrictions were still the sender's choice.
+ */
+export function earlierSets(packages: PackageSummary[], self: string): EarlierSet[] {
+  const seen = new Set<string>();
+  const out: EarlierSet[] = [];
+  for (const pkg of [...packages].sort((a, b) => b.createdAt - a.createdAt)) {
+    if (pkg.senderId !== self) continue;
+    // Two sends with the same rules in a different order are the same set; a set that is not valid is skipped.
+    let key: string;
+    try {
+      key = canonicalize(pkg.restrictions);
+    } catch {
+      continue;
+    }
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ title: pkg.title, set: pkg.restrictions });
+    if (out.length === MAX_EARLIER) break;
+  }
+  return out;
+}
+
 export function Compose({ api, self, onDone, onSend, onSent }: ComposeProps) {
   const [step, setStep] = useState(0);
   const [content, setContent] = useState<ComposeContent | null>(null);
@@ -54,6 +82,7 @@ export function Compose({ api, self, onDone, onSend, onSent }: ComposeProps) {
   const [link, setLink] = useState<LinkResult | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [earlier, setEarlier] = useState<EarlierSet[]>([]);
 
   // Load the account list once; ignore the answer if the screen closed first.
   useEffect(() => {
@@ -61,6 +90,17 @@ export function Compose({ api, self, onDone, onSend, onSent }: ComposeProps) {
     api.users().then(
       (list) => { if (live) setAccounts(list); },
       () => { if (live) setPeopleError('The list of people could not be loaded. Check the connection and try again.'); },
+    );
+    return () => { live = false; };
+  }, [api, self]);
+
+  // FR-13: the restrictions of earlier sends, offered on step 3. Optional: without them, nothing changes.
+  useEffect(() => {
+    if (!api.inbox) return;
+    let live = true;
+    api.inbox().then(
+      (list) => { if (live) setEarlier(earlierSets(list, self)); },
+      () => {},
     );
     return () => { live = false; };
   }, [api, self]);
@@ -143,6 +183,7 @@ export function Compose({ api, self, onDone, onSend, onSent }: ComposeProps) {
           built={built.ok ? built.set : null}
           people={people ?? []}
           recipients={recipients}
+          earlier={earlier}
         />
       )}
       {step === 3 && content && built.ok && (

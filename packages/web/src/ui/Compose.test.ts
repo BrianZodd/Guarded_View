@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { createFakeApi } from '../api.fake.ts';
+import type { ProtectedPackage, RestrictionSet } from '@guarded-view/core';
+import { createFakeApi, createFakeServer } from '../api.fake.ts';
 import { ApiError } from '../api.http.ts';
-import { Compose, type ComposeResult } from './Compose.tsx';
+import { Compose, earlierSets, type ComposeResult } from './Compose.tsx';
 import { contentReady, titleFromFileName } from './ContentStep.tsx';
 import { describeContent } from './PreSendSummary.tsx';
 
@@ -341,5 +342,57 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
       expect(named || input.getAttribute('aria-label'), `input ${input.type} has no name`).toBeTruthy();
     }
     expect(container.querySelectorAll('input[type="checkbox"]').length).toBeGreaterThan(3);
+  });
+});
+
+describe('reusing an earlier send\'s restrictions (FR-13)', () => {
+  /** A package as the server would hold it; only its sender, title, time and restrictions matter here. */
+  function sent(id: string, senderId: string, title: string, createdAt: number, restrictions: RestrictionSet): ProtectedPackage {
+    return {
+      id, senderId, createdAt, contentType: 'image/png', title, restrictions, restrictionDigest: 'd',
+      iv: 'AAAAAAAAAAAAAAAA', ciphertext: 'AAAAAAAAAAAAAAAAAAAAAA', recipients: { brian: 'w' },
+    };
+  }
+  const ALONE_NO_SCREEN: RestrictionSet = { version: 1, restrictions: [{ type: 'NUM_VIEWERS', max: 1 }, { type: 'NO_EXT_DISPLAY' }] };
+
+  it('FR-13: one button per earlier send copies its restrictions into step 3', async () => {
+    const server = createFakeServer(['amaurys', 'brian', 'fergie']);
+    await server.as('amaurys').send(sent('p1', 'amaurys', 'Lab plans', 1, ALONE_NO_SCREEN));
+    // Something brian sent to amaurys is not amaurys's own choice, so it is not offered.
+    await server.as('brian').send({ ...sent('p2', 'brian', 'From brian', 2, { version: 1, restrictions: [{ type: 'MAX_VIEWERS', max: 2 }] }), recipients: { amaurys: 'w' } });
+    await render({ api: server.as('amaurys'), self: 'amaurys', onDone: () => {} });
+    await fillContentAndRecipients(['brian']);
+
+    expect(currentStep()).toContain('Restrictions');
+    expect(() => button('Same as “From brian”')).toThrow();
+    expect(button('Next').disabled).toBe(true);
+    await click(button('Same as “Lab plans”'));
+    expect(checkbox('Limit how many people can look at once').checked).toBe(true);
+    expect(checkbox('No second screen or projector').checked).toBe(true);
+    // The copied set is complete and valid, so the sender can go straight to the review.
+    expect(button('Next').disabled).toBe(false);
+    await click(button('Next'));
+    expect(container.querySelector('.summary')?.textContent).toContain('built-in screen is the only screen it can see');
+  });
+
+  it('FR-13: without an inbox to read, step 3 is unchanged', async () => {
+    const api = createFakeApi('amaurys');
+    await render({ api: { users: api.users }, self: 'amaurys', onDone: () => {} });
+    await fillContentAndRecipients(['brian']);
+    expect(container.querySelector('[aria-label="Same as an earlier send"]')).toBe(null);
+  });
+
+  it('FR-13: own sends only, newest first, one per distinct set, at most five', () => {
+    const reordered: RestrictionSet = { version: 1, restrictions: [{ type: 'NO_EXT_DISPLAY' }, { type: 'NUM_VIEWERS', max: 1 }] };
+    const list = [
+      sent('a', 'amaurys', 'Oldest', 1, ALONE_NO_SCREEN),
+      sent('b', 'amaurys', 'Same rules, other order', 2, reordered),
+      sent('c', 'brian', 'Not mine', 3, { version: 1, restrictions: [{ type: 'MAX_VIEWERS', max: 9 }] }),
+      ...[1, 2, 3, 4, 5].map((n) => sent(`m${n}`, 'amaurys', `Max ${n}`, 10 + n, { version: 1, restrictions: [{ type: 'MAX_VIEWERS', max: n }] })),
+    ];
+    const offered = earlierSets(list.map((p) => ({ ...p, revoked: false })), 'amaurys');
+    expect(offered.map((e) => e.title)).toEqual(['Max 5', 'Max 4', 'Max 3', 'Max 2', 'Max 1']);
+    // Without the five newer ones, the two sends with the same rules collapse into the newer one.
+    expect(earlierSets(list.slice(0, 3).map((p) => ({ ...p, revoked: false })), 'amaurys').map((e) => e.title)).toEqual(['Same rules, other order']);
   });
 });

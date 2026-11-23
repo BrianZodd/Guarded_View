@@ -19,11 +19,11 @@ pass too. Test names below are given in full and exist verbatim in the test file
 
 | ID | Requirement (short) | Priority | Owner | Method | Evidence | Result |
 |---|---|---|---|---|---|---|
-| FR-01 | Display to the recipient the reason a viewing request was denied | High | SS4 | T | `web/src/ui/Viewer.test.ts`: "FR-23, claim 1 step 4: a second face conceals, says why, and asks the sender on its own", "FR-01, NFR-19: someone it was not sent to, and a withdrawn package, are refused before any camera use"; `core/src/evaluate.test.ts`: "FR-01, patent 726: unmet lists UNSATISFIED and UNKNOWN types in RESTRICTION_TYPES order, whatever the set order" | partial (2026-11-15): the reason is shown for a second face, a package not sent to you and a withdrawn one. No test walks every reason code in `describeUnmet` (`core/src/describe.ts`) through the screen, and `core/src/describe.test.ts` pins `describeRestriction` only |
+| FR-01 | Display to the recipient the reason a viewing request was denied | High | SS4 | T | `web/src/ui/Viewer.test.ts`: "FR-23, claim 1 step 4: a second face conceals, says why, and asks the sender on its own", "FR-01, NFR-19: someone it was not sent to, and a withdrawn package, are refused before any camera use", "FR-01, NFR-19: every reason the engine can give is shown in its own plain sentence" (all 17 reason codes in `core/src/decision.ts` except OK, each through `overlayLines` with its restriction, each a distinct sentence with no code names); `core/src/evaluate.test.ts`: "FR-01, patent 726: unmet lists UNSATISFIED and UNKNOWN types in RESTRICTION_TYPES order, whatever the set order" | pass (2026-11-21, Amaurys): every reason code reaches the screen in its own sentence. No phone run yet |
 | FR-02 | Show the sender a summary of restrictions before sending | High | SS4 | T | `web/src/ui/Compose.test.ts`: "NFR-18, FR-02, FR-11, FR-12: content, recipients, restrictions and summary in exactly four steps" (the review step shows the title, the photo and each restriction in the recipient's wording before Send); `web/src/ui/Inbox.test.ts`: "FR-02: received and sent are listed apart, with the sender and the restrictions in plain words" | pass (2026-11-15) |
 | FR-03 | Indicate to the recipient that surroundings are being assessed while displayed | Medium | SS4 | T | `web/src/ui/Viewer.test.ts`: "FR-16, FR-20: one viewer in view: the key is fetched only after the allowing decision, then the photo shows" asserts "Checking your surroundings" is on screen while the photo shows | pass (2026-11-15) |
 | FR-04 | Obtain image data from the front camera solely to evaluate restrictions | High | SS2 | T, I | `web/src/ss2/cameraSelect.test.ts`: "FR-04: uses the default front camera when it opens, without listing devices", "FR-04: inputs labelled back, rear or environment are never opened", "FR-04: a stream that reports facingMode environment is stopped and skipped"; inspection: no `fetch`, `WebSocket` or beacon call in `web/src/ss2/`, one pass per tick (NFR-23, NFR-24) | partial (2026-11-15): front-camera choice and fallback are proved with fake streams, and the "solely" half is by inspection. No real camera has run in the integrated app (the 2026-10-04 laptop webcam run was `?demo=e2e`, before this branch) |
-| FR-05 | Detect an absent, obstructed or unresponsive sensor and report it to the decision process | High | SS2 | T, D | `web/src/ss2/cameraSelect.test.ts`: "FR-05, FR-21: when no camera opens, the original error is thrown so SS2 still reports absent"; `web/src/ss2/browserAssessor.test.ts`: "NFR-21: no usable camera means objects are unavailable, not an empty ok list"; `web/src/ss3/useViewerSession.test.ts`: "NFR-09: an assessment that stops returning results conceals". Live: `?demo=e2e` on the laptop, 2026-10-04: Chrome's default camera ("Camera Share") failed to start, SS2 reported `absent` and the content stayed concealed; the blocked camera reported `denied`. Live in the integrated app, 2026-11-14: camera denied, recipient stayed concealed | partial (2026-11-15): absent, denied and stale shown live on the desktop (stale: Chrome stops sending frames to a background window). A finger over the lens concealed through NO_FACE, not `obstructed`: light through the finger keeps the mean brightness above `OBSTRUCTED_LUMA` (20). Fail closed either way; the obstructed status itself is not shown live; no phone |
+| FR-05 | Detect an absent, obstructed or unresponsive sensor and report it to the decision process | High | SS2 | T, D | `web/src/ss2/cameraSelect.test.ts`: "FR-05, FR-21: when no camera opens, the original error is thrown so SS2 still reports absent"; `web/src/ss2/browserAssessor.test.ts`: "NFR-21: no usable camera means objects are unavailable, not an empty ok list"; `web/src/ss3/useViewerSession.test.ts`: "NFR-09: an assessment that stops returning results conceals". Live: `?demo=e2e` on the laptop, 2026-10-04: Chrome's default camera ("Camera Share") failed to start, SS2 reported `absent` and the content stayed concealed; the blocked camera reported `denied`. Live in the integrated app, 2026-11-14: camera denied, recipient stayed concealed | partial (2026-11-15): absent, denied and stale shown live on the desktop (stale: Chrome stops sending frames to a background window). A finger over the lens concealed through NO_FACE, not `obstructed`: light through the finger keeps the mean brightness above `OBSTRUCTED_LUMA` (20). Fail closed either way; no phone |
 | FR-06 | Obtain consent through the platform permission mechanism before any sensor use | High | SS2/SS4 | T, D | `web/src/ui/Viewer.test.ts`: "FR-06, NFR-05: nothing starts before the recipient reads the explanation and agrees", "FR-22, NFR-22: under NO_EXT_DISPLAY the Start button itself asks for the screen list, and a refusal is said in plain words"; `web/src/ss2/cameraSelect.test.ts`: "FR-06: refused consent is thrown at once and never retried on another camera", "FR-06: a refusal during the fallback stops the search"; `web/src/ss2/display.test.ts`: "NFR-21: a tick never prompts, so the prompt state leaves screens unset" | partial (2026-11-15): the in-app step comes before any sensor starts, and the browser's camera denial was seen live on 2026-11-14. The browser's own prompts for location and for the Window Management permission have not been seen; no phone |
 | FR-07 | Hold decryption keys in the platform's secure storage | High | SS1 | T, I | `web/src/ss1/keystore.test.ts`: "FR-14, NFR-11: concurrent tabs and reloads retain the same non-extractable identity", "NFR-11: storage failure rejects instead of returning an ephemeral identity"; `web/src/ss1/unwrap.test.ts`: "FR-15, FR-16: wrapped key becomes non-extractable and decrypts only through an allowing gate"; the `nova:` marker in `web/src/ss1/keystore.ts` | partial (2026-11-15): device keys and the unwrapped content key are non-extractable and the browser stores them, but browser storage is not a hardware keystore and clearing site data loses the identity. Nothing here proves a platform secure element |
 | FR-08 | Transmit content only in encrypted form | High | SS1 | T, I | `web/src/ui/packageBinder.test.ts`: "FR-08, FR-10, FR-15: every recipient unwraps their own copy of the key and reads the content", "NFR-11: the package holds no plaintext and no key in the clear, only ciphertext and wrapped copies"; `server/src/routes.test.ts`: "FR-08, NFR-11: a package is stored as ciphertext and comes back to its recipient without any wrapped key"; `web/src/api.http.test.ts`: "FR-08: refuses a server that is not HTTPS, except this machine itself"; `server/src/gateway.test.ts`: "FR-08: in TLS mode the gateway speaks only HTTPS (TLS 1.2 or newer, certificate verified) and still checks tokens" (runs only where a dev certificate exists; skipped in CI); inspection: `web/src/api.ts` `send(pkg: ProtectedPackage)` is the only upload | pass (2026-11-15). TLS between a phone and the laptop server has not been run |
@@ -31,7 +31,7 @@ pass too. Test names below are given in full and exist verbatim in the test file
 | FR-10 | Encrypt on the sender's device before content leaves it | High | SS1 | T, I | `web/src/ui/packageBinder.test.ts`: "FR-10: sealing the same composition twice returns the one package, so a retry reuses its id"; `web/src/ss3/localKeyGate.test.ts`: "FR-10, NFR-11: sealing zeroes the caller plaintext and the package carries only ciphertext"; `server/src/sendFlow.test.ts`: "M10, FR-08, FR-09, FR-12, FR-15: linked, sealed and uploaded on the sender, opened by each recipient and nobody else"; inspection: `web/src/api.ts` `send` takes only a sealed `ProtectedPackage`. Live 2026-11-14: a photo composed and sent | pass (2026-11-15) |
 | FR-11 | Sender can attach one or more restrictions before sending | High | SS3/SS4 | T | `core/src/restrictions.test.ts`; `web/src/ui/restrictionForm.test.ts`: "FR-11: every switch on builds a set that the recipient-side validator accepts unchanged"; `server/src/routes.test.ts`: "FR-11: an invalid restriction set is refused with the shared validator’s reason" | pass (2026-11-15) |
 | FR-12 | Sender can specify which recipients may open content | High | SS4/SS1 | T | `server/src/routes.test.ts`: "FR-12: a recipient who is not a registered account is refused, and nothing is stored"; `web/src/ui/identityLinker.test.ts`: "FR-12: resolves each recipient, in order, to a key that can only wrap"; `server/src/sendFlow.test.ts`: "M10, FR-08, FR-09, FR-12, FR-15: linked, sealed and uploaded on the sender, opened by each recipient and nobody else"; `web/src/ui/Inbox.test.ts`: "FR-12, M4: a package sent while the inbox is open appears without leaving the screen" | pass (2026-11-15). Registration is open, and one account can fill another's 64 live inbox slots (`server/src/storage.test.ts`: "FR-12: a recipient holds a bounded number of live packages, and withdrawing one frees a place") |
-| FR-13 | Sender can reuse a restriction set from an earlier send | Low | SS4 | T | `web/src/ui/presets.test.ts`: "FR-13: saved sets persist under gv.presets, and saving a name again replaces it", "keeps only the newest ten saved sets"; `web/src/ui/restrictionForm.test.ts`: "FR-13: a saved set loads back into the same switches and values" | partial (2026-11-15): a sender can save a set under a name and load it into a later send (browser storage, per device, newest ten). The set of a send already made is not offered automatically |
+| FR-13 | Sender can reuse a restriction set from an earlier send | Low | SS4 | T | `web/src/ui/presets.test.ts`: "FR-13: saved sets persist under gv.presets, and saving a name again replaces it", "keeps only the newest ten saved sets"; `web/src/ui/restrictionForm.test.ts`: "FR-13: a saved set loads back into the same switches and values"; `web/src/ui/Compose.test.ts`: "FR-13: one button per earlier send copies its restrictions into step 3", "FR-13: own sends only, newest first, one per distinct set, at most five", "FR-13: without an inbox to read, step 3 is unchanged" | pass (2026-11-21, Amaurys): step 3 offers "Same as" buttons for the sender's five newest distinct earlier sets, read from the inbox, besides the saved presets |
 | FR-14 | Verify identity before releasing any key | High | SS1 broker | T | `server/src/gateway.test.ts`: "FR-14: every protected route refuses a request with no token (401, WWW-Authenticate: Bearer)", "FR-14: challenge, signed nonce and token open the gate to a protected route", "FR-14: a signed nonce works once; replaying it is refused", "FR-14: a signature from a key other than the registered one is refused", "FR-14: an expired token is refused with 401"; `web/src/api.http.test.ts`: "FR-14: login signs the server nonce, and later calls carry the token"; `web/src/ss1/deviceIdentity.test.ts`: "FR-14: failed registration/sign-in is not remembered; retry login recovers using the same keys". Live 2026-11-14: two accounts registered, sign-in survived a reload | pass (2026-11-15). Session expiry against a real expired token was not run live |
 | FR-15 | Refuse to release a key to any party the sender did not name | High | SS1 broker | T | `server/src/integration.test.ts`: "WBS 12.7, claim 1 step 4, FR-15, FR-25: refusal, permit request, sender answer, key release and reading, end to end" (the sender's own key request is refused NOT_RECIPIENT), "WBS 12.7, FR-24, FR-17: revocation stops key release, events and answers, and the audit log records the whole exchange" (an outsider is refused NOT_RECIPIENT); `server/src/routes.test.ts`: "FR-15: only the sender and the named recipients can read a package (403); an unknown id is 404"; `web/src/api.http.test.ts`: "FR-15: requestKey returns the wrapped key, treats a 403 refusal as an answer, and fails on anything else" | pass (2026-11-15) |
 | FR-16 | Decrypt only into recipient device memory | High | SS1 | T, I | `web/src/ss1/keyGate.test.ts`: "FR-09, FR-16: ALLOW decrypts original AAD; conceal revokes URL and clears the owned bytes", "FR-16, FR-21: unarmed, denied and UNKNOWN decisions cannot decrypt"; `web/src/ss3/contentOpensAndConceals.test.ts`: "FR-16, FR-20: with every condition met the real gate decrypts and the recipient sees the content"; `web/src/ss3/useViewerSession.test.ts`: "contract 1 (FR-16, FR-23, NFR-11): leaving VISIBLE conceals and drops the object URL before the state change is observable", "contract 4 (FR-16, NFR-11): unmounting while VISIBLE conceals and disarms the gate"; `web/src/ss3/SecureRenderer.test.tsx`: "FR-20, FR-16: the content element exists only in VISIBLE with an object URL", "FR-16, NFR-11: nothing left in the DOM carries the old object URL after concealing" | partial (2026-11-15): the real SS1 gate is the default and the path is proved through it (it was SS3's port in 2026-09-20). Plaintext sits in a browser Blob behind an object URL that is revoked on conceal, and the one buffer the gate owns is zeroed. JavaScript cannot wipe the browser's own copies (`nova:` marker in `web/src/ss1/keyGate.ts`), and no real browser's memory or disk has been inspected |
@@ -53,7 +53,7 @@ pass too. Test names below are given in full and exist verbatim in the test file
 | NFR-02 | Re-assess at least every 3 s while displayed | High | SS3 | T, M | `web/src/ss3/useViewerSession.test.ts`: "FR-22, NFR-02: the assessment repeats every 2000 ms, inside the 3000 ms ceiling", "conceals when the assessment has not produced a decision within the bound, keeps ticking, and discards the late result"; `core/src/measure.test.ts`: "the core tick interval is inside the NFR-02 and NFR-10 ceilings"; TICK_MS is 2000 and the next tick is scheduled after each one finishes | pass by test (2026-09-20, rerun 2026-11-15); the measured interval on the phone, where inference time is added to it, is Stage R; instrument: `?demo=measure` (tick gap, gaps over 3000 ms) |
 | NFR-03 | ≤ 10% battery per hour of continuous viewing | Medium | SS2 | M | | |
 | NFR-04 | Implement the access control method in the sponsor's patent | High | all | I | `CLAUDE.md` "The patented method"; sponsor review | |
-| NFR-05 | Explicit consent before any camera use, per recording and consent law | High | SS4 | T | `web/src/ui/Viewer.test.ts`: "FR-06, NFR-05: nothing starts before the recipient reads the explanation and agrees", "the consent step names the extra checks, and under RECORD_SA must be answered first" | partial (2026-11-15): the in-app consent step comes before any camera use and the `RECORD_SA` question must be answered either way. Nobody has reviewed the wording against recording and consent law |
+| NFR-05 | Explicit consent before any camera use, per recording and consent law | High | SS4 | T | `web/src/ui/Viewer.test.ts`: "FR-06, NFR-05: nothing starts before the recipient reads the explanation and agrees", "the consent step names the extra checks, and under RECORD_SA must be answered first", "NFR-05, FR-25: before the camera starts, the recipient is told what an unlock request tells the sender" | partial (2026-11-21): the in-app consent step comes before any camera use, the `RECORD_SA` question must be answered either way, and since the WBS 15.6 review it also says that an unlock request tells the sender the rule not met, the face count and, under a location rule, the location. Nobody has reviewed the wording against recording and consent law |
 | NFR-06 | Operate within host platform sensor and permission limits | High | SS2 | T | `web/src/ss2/display.test.ts`: "NFR-21: API missing (Android Chrome) leaves screens unset", "NFR-21: permission denied leaves screens unset and says denied"; `web/src/ss2/cameraSelect.test.ts`: "FR-06: refused consent is thrown at once and never retried on another camera"; `web/src/ss2/location.test.ts`: "NFR-09: a request that never settles gives up after the bound, and a late fix is ignored" | partial (2026-11-15): a missing API, a denial or a hang conceals and is never retried against the user's refusal (tests). Not run on a phone or on Android Chrome; the Window Management prompt has not been seen |
 | NFR-07 | False accept (unauthorized viewer present, access granted) ≤ 1% of assessments | High | SS2/SS3 | M | Engine half, synthetic assessments only: `core/src/harness.test.ts` ("NFR-07: a refused situation the engine allows must carry a documented threshold gap", "NFR-07, NFR-08: the replay counts the two documented threshold gaps; NFR-07 only over unauthorized-viewer cases"); `web/src/ss3/measureReport.test.ts`: "NFR-07: nobody ticks do not dilute the unauthorized-viewer false-accept rate". Measured rate: `?demo=measure`, labelled trials. Two pooling rules exist: the measure screen counts only refusal situations with an unauthorized viewer present (the rest per situation), `scripts/christopher/score-trials.mjs` counts every trial expected to be denied; which one goes in this record is Brian's call (ROADMAP, Open items) | |
 | NFR-08 | False reject (legitimate situation refused) ≤ 5% of assessments | Medium | SS2/SS3 | M | Engine half, synthetic assessments only: `core/src/harness.test.ts`; `core/src/measure.test.ts`: "NFR-08: UNKNOWN and an errored tick in a legitimate situation are false rejects". Measured rate: `?demo=measure`, labelled trials | |
@@ -230,3 +230,128 @@ from a clean `npm ci`, Node 22.23.4, no dev root CA, so the TLS test skips as on
 The RECORD_SA note under "M14 status by restriction type" is now covered at the viewer level: a package
 under RECORD_SA opens with consent when SS2 keeps frames only on request. Still not run: RECORD_SA, M11 and
 M14 with a real webcam in the integrated app, and M4's second physical device with a second person.
+
+## M15 high-priority verification worksheet
+
+M15 is the requested milestone label; the existing requirement record above remains the source for
+requirement wording and priorities. This worksheet does not rename or declare completion of M5.
+Copy it for a verification run. Every row starts unreviewed; existing automated passes above remain
+historical evidence until their build, scope and limitations are checked against this run.
+
+- Date/operator: _not recorded_
+- Commit plus local patch identifier: _not recorded_
+- Node/npm, OS, browser and physical device versions: _not recorded_
+- Automated log (`npm run check`, `npm run check-links`), skips and failures: _not recorded_
+- WBS 13.2 worksheet and supporting files: _not recorded_
+- Measurement JSON files, configuration, calibration/held-out validation split: _not recorded_
+
+For each row enter PASS, PARTIAL, FAIL or NOT RUN, the exact evidence path/test/run, and any remaining
+limitation. PASS requires evidence for the requirement as worded. Carry forward unresolved limitations
+such as browser storage versus secure hardware, plaintext lifetime, physical sensors and mobile operation.
+NFR-04 needs sponsor review. NFR-23/24 require the documented RECORD_SA exception to be resolved with
+Brian/sponsor; do not silently treat the exception as satisfying the SRS. NFR-19 still needs a reader check.
+
+| ID | Requirement | This run | Evidence | Remaining limitation / owner |
+|---|---|---|---|---|
+| FR-01 | Display to the recipient the reason a viewing request was denied | NOT RUN | | |
+| FR-02 | Show the sender a summary of restrictions before sending | NOT RUN | | |
+| FR-04 | Obtain image data from the front camera solely to evaluate restrictions | NOT RUN | | |
+| FR-05 | Detect an absent, obstructed or unresponsive sensor and report it to the decision process | NOT RUN | | |
+| FR-06 | Obtain consent through the platform permission mechanism before any sensor use | NOT RUN | | |
+| FR-07 | Hold decryption keys in the platform's secure storage | NOT RUN | | |
+| FR-08 | Transmit content only in encrypted form | NOT RUN | | |
+| FR-09 | Bind restrictions to content so neither can be substituted independently | NOT RUN | | |
+| FR-10 | Encrypt on the sender's device before content leaves it | NOT RUN | | |
+| FR-11 | Sender can attach one or more restrictions before sending | NOT RUN | | |
+| FR-12 | Sender can specify which recipients may open content | NOT RUN | | |
+| FR-14 | Verify identity before releasing any key | NOT RUN | | |
+| FR-15 | Refuse to release a key to any party the sender did not name | NOT RUN | | |
+| FR-16 | Decrypt only into recipient device memory | NOT RUN | | |
+| FR-18 | Assess surroundings on the recipient's own device before display | NOT RUN | | |
+| FR-19 | Determine whether anyone other than the recipient can view the screen | NOT RUN | | |
+| FR-20 | Display only when every restriction is satisfied | NOT RUN | | |
+| FR-21 | Withhold when the assessment does not reach a confident result | NOT RUN | | |
+| FR-22 | Repeat the assessment at a fixed interval while displayed | NOT RUN | | |
+| FR-23 | Conceal when a restriction stops being satisfied | NOT RUN | | |
+| FR-24 | Sender can revoke access to delivered content | NOT RUN | | |
+| NFR-01 | Access decision within 2 s for ≥ 95% of requests | NOT RUN | | |
+| NFR-02 | Re-assess at least every 3 s while displayed | NOT RUN | | |
+| NFR-04 | Implement the access control method in the sponsor's patent | NOT RUN | | |
+| NFR-05 | Explicit consent before any camera use, per recording and consent law | NOT RUN | | |
+| NFR-06 | Operate within host platform sensor and permission limits | NOT RUN | | |
+| NFR-07 | False accept (unauthorized viewer present, access granted) ≤ 1% of assessments | NOT RUN | | |
+| NFR-09 | Conceal displayed content if the assessment stops returning results | NOT RUN | | |
+| NFR-11 | Content encrypted at every point outside authorized recipient memory | NOT RUN | | |
+| NFR-13 | The assessment component cannot reach decrypted content | NOT RUN | | |
+| NFR-16 | Operate on at least one mobile platform and one desktop browser | NOT RUN | | |
+| NFR-18 | Protect and send in ≤ 4 steps | NOT RUN | | |
+| NFR-19 | Refusal reasons in language assuming no technical knowledge | NOT RUN | | |
+| NFR-21 | Conceal whenever the state of the surroundings cannot be determined | NOT RUN | | |
+| NFR-22 | Conceal when offline and a check cannot be performed locally | NOT RUN | | |
+| NFR-23 | Process all camera data on device; never transmit it | NOT RUN | | |
+| NFR-24 | Discard camera data immediately after each assessment; retain no images | NOT RUN | | |
+
+### Measurement workflow and interpretation
+
+1. Use `?demo=measure` on each actual target device. Record build, device and configuration before Start.
+2. Keep tuning runs labelled calibration. Clear results and choose validation for held-out observations
+   with fixed thresholds. Record sample sizes, conditions and the collection protocol; adjacent ticks
+   are correlated, so rates are observations rather than statistical proof.
+3. Export the original JSON and CSV; keep them with the run. Run
+   `npm run measure:score -- /path/to/gv-measure.json` and save its output alongside them.
+4. The CLI recomputes native exports from every tick, including settling/error ticks for NFR-01.
+   NFR-07 counts only decided unauthorized-viewer ticks; nobody/phone situations have separate rates.
+   Empty categories remain unmeasured. A legacy trials-only file has a narrower latency population and
+   pools refusal situations; do not use its false-accept headline to sign off NFR-07.
+5. Capture real photo restoration separately for NFR-10 (Medium priority); the measurement screen's
+   state-machine timing excludes decrypt/render. NFR-08 is also Medium, not an M15 High requirement.
+
+
+## 2026-11-15 — local WBS 13.2 / M15 preparation
+
+Base `aaa04f76c1120eff60cdd76b15f6ba3d2de9310b`, local branch
+`christopher/13.2-m15-verification`, uncommitted review changes. Node 24.21.0, npm 11.19.0.
+
+- Completed: native measurement export scoring now recomputes the screen's rates from all ticks;
+  regression fixtures cover differing populations, errors, empty categories and malformed input.
+- Completed: real AES-GCM gate rehearsal of conceal/recovery, permit denial/removal and terminal
+  revocation; a separate regression covers an obstructed sensor. Sensors, transport and object URLs
+  in this viewer suite are scripted/emulated; it is not a browser or phone demonstration.
+- Completed: script tests now run under `npm test` and therefore the existing CI and `npm run check`.
+- Validation: `npm run check` passed: typechecks, core 249, web 325, server 81 passing / 1 skipped,
+  scripts 9 passing, production build. Total 664 passing, 1 skipped. `npm run check-links` passed.
+- The TLS test skipped because no development certificate exists in this checkout.
+
+## 2026-11-15 — WBS 15.2 tuning implementation
+
+Base `bb57ce27dcb6e3b4fa37142752ee587e311fb086`; local branch
+`christopher/15.2-false-accept-reject-tuning`.
+
+- Completed: calibration threshold sweep through the shared engine, baseline/candidate comparison,
+  separate NFR-07/NFR-08 populations, sample-count guards and deterministic candidate selection.
+- Completed: frozen-candidate validation using observed decisions; rejects calibration reuse, wrong
+  phase, changed build/device/browser/settings and malformed score data.
+- Tests: `scripts/christopher/tune-trials.test.mjs` uses synthetic fixtures for weak second faces,
+  recording-device scores, absent populations, errors, unsafe candidates and held-out validation.
+- Scope: code and regression fixtures; no collected measurement dataset was supplied for tuning.
+- Next: use the README WBS 15.2 procedure to collect data, select a candidate and record validation.
+- Validation: `npm run check` passed with 249 core, 325 web, 82 server and 15 script tests
+  (671 passing, no skips), all typechecks and the production build. `npm run check-links` and
+  `git diff --check` passed. The server TLS regression ran in this checkout.
+
+## 2026-11-21 — Amaurys: WBS 15.6 security review, FR-01 and FR-13
+
+Branch `amaurys/15.3-15.6-15.7-review-tests`, based on `main` at `e8bc038`; commits `ac59c90`, `c487ec9`, `e6a7767`.
+
+- Security review of the trust boundary (WBS 15.6), against `CLAUDE.md` invariants and the ROADMAP open items.
+  Fixed with tests: withdrawing now erases the stored ciphertext and every wrapped key (`server/src/packages.ts`,
+  `revokePackage`; `server/src/integration.test.ts`: "security review (WBS 15.6): withdrawing erases the stored
+  ciphertext and every wrapped key for good"); the server refuses content types that can carry script, such as
+  SVG and HTML (`parsePackage`; "security review (WBS 15.6): a package whose type can carry script is refused and
+  nothing is stored"); the consent step says what an unlock request tells the sender (NFR-05 row above).
+- Proposed for the ROADMAP open items (Brian's doc): a compromised or scripted recipient device, screenshots and
+  screen recording are out of scope; packages, answers and viewer totals are not signed by the sender's device, so
+  a compromised server could forge or relabel them; signing out does not end the server session before it expires.
+- FR-01 and FR-13 rows updated above.
+- Validation: `npm run check` passed on 2026-11-21 with 249 core, 330 web, 84 server and 15 script tests
+  (678 passing, no skips; the TLS test ran), all typechecks and the production build.
