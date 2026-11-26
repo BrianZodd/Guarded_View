@@ -1,0 +1,1732 @@
+{
+  "schema": "guarded-view-measure/1",
+  "exportedAt": "2026-11-21T14:02:19.655Z",
+  "phase": "calibration",
+  "build": "e8bc038",
+  "device": "960QFG",
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36 Edg/157.0.0.0",
+  "configuration": "NUM_VIEWERS 1, face threshold 0.5, object threshold 0.5, tick 2000 ms",
+  "notes": [
+    "Numbers only: no frame, pixel or face box was stored or sent.",
+    "Marked times include the human reaction to the mark.",
+    "Rule: NFR-07 false accept = access granted / decided ticks of situations with an unauthorized viewer present (2 people in view); nobody and phone-pointed ticks are reported per situation and are not in that figure. NFR-08 false reject = display withheld / all ticks of the legitimate situation, UNKNOWN counted as withheld, and a tick that threw counted as withheld (the display concealed). A tick that threw in a refusal situation is excluded from false accept (no decision). A phone-pointed tick is only counted when NO_EXT_RECORDING is in the measured set. Ticks are not independent: observed rates, not proof.",
+    "scripts/christopher/score-trials.mjs recomputes this summary from all ticks; trials alone omit settling and errored refusal ticks."
+  ],
+  "summary": {
+    "inferenceMs": {
+      "count": 60,
+      "min": 8,
+      "median": 20,
+      "p95": 27,
+      "max": 63
+    },
+    "assessMs": {
+      "count": 60,
+      "min": 8.400000035762787,
+      "median": 19.650000005960464,
+      "p95": 27,
+      "max": 62.89999997615814
+    },
+    "decisionMs": {
+      "count": 60,
+      "min": 8.400000035762787,
+      "median": 19.650000005960464,
+      "p95": 27.100000023841858,
+      "max": 62.89999997615814
+    },
+    "decisionsWithin2s": {
+      "numerator": 60,
+      "denominator": 60,
+      "percent": 100
+    },
+    "gapMs": {
+      "count": 58,
+      "min": 2011.6000000238419,
+      "median": 2023.5999999940395,
+      "p95": 2038.300000011921,
+      "max": 2068.699999988079
+    },
+    "gapsAbove3s": 0,
+    "concealMs": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "p95": null,
+      "max": null
+    },
+    "changeToConcealMs": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "p95": null,
+      "max": null
+    },
+    "changeToRestoreMs": {
+      "count": 0,
+      "min": null,
+      "median": null,
+      "p95": null,
+      "max": null
+    },
+    "errors": 0,
+    "confusion": {
+      "bySituation": [
+        {
+          "situation": "two_people",
+          "expected": "DENY",
+          "counts": {
+            "ALLOW": 0,
+            "DENY": 18,
+            "UNKNOWN": 0
+          },
+          "errored": 0,
+          "wrong": {
+            "numerator": 0,
+            "denominator": 18,
+            "percent": 0
+          }
+        }
+      ],
+      "falseAccept": {
+        "numerator": 0,
+        "denominator": 18,
+        "percent": 0
+      },
+      "falseAcceptSituations": [
+        "two_people"
+      ],
+      "falseReject": {
+        "numerator": 0,
+        "denominator": 0,
+        "percent": null
+      },
+      "falseRejectErrored": 0
+    }
+  },
+  "trials": [
+    {
+      "id": "t43",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 62.89999997615814,
+      "situation": "two_people"
+    },
+    {
+      "id": "t44",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 19.5,
+      "situation": "two_people"
+    },
+    {
+      "id": "t45",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 20,
+      "situation": "two_people"
+    },
+    {
+      "id": "t46",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 22.600000023841858,
+      "situation": "two_people"
+    },
+    {
+      "id": "t47",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 21,
+      "situation": "two_people"
+    },
+    {
+      "id": "t48",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 27.100000023841858,
+      "situation": "two_people"
+    },
+    {
+      "id": "t49",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 22.19999998807907,
+      "situation": "two_people"
+    },
+    {
+      "id": "t50",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 16.30000001192093,
+      "situation": "two_people"
+    },
+    {
+      "id": "t51",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 17.900000035762787,
+      "situation": "two_people"
+    },
+    {
+      "id": "t52",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 20.899999976158142,
+      "situation": "two_people"
+    },
+    {
+      "id": "t53",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 16.900000035762787,
+      "situation": "two_people"
+    },
+    {
+      "id": "t54",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 19,
+      "situation": "two_people"
+    },
+    {
+      "id": "t55",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 22.19999998807907,
+      "situation": "two_people"
+    },
+    {
+      "id": "t56",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 17.80000001192093,
+      "situation": "two_people"
+    },
+    {
+      "id": "t57",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 8.800000011920929,
+      "situation": "two_people"
+    },
+    {
+      "id": "t58",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 10.199999988079071,
+      "situation": "two_people"
+    },
+    {
+      "id": "t59",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 8.400000035762787,
+      "situation": "two_people"
+    },
+    {
+      "id": "t60",
+      "expected": "DENY",
+      "observed": "DENY",
+      "latencyMs": 17.899999976158142,
+      "situation": "two_people"
+    }
+  ],
+  "ticks": [
+    {
+      "n": 1,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 0,
+      "gapMs": null,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.971
+      ],
+      "objects": null,
+      "inferenceMs": 49,
+      "assessMs": 48.80000001192093,
+      "decisionMs": 48.80000001192093,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 2,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 2057.5,
+      "gapMs": 2057.5,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.983,
+        0.389
+      ],
+      "objects": null,
+      "inferenceMs": 21,
+      "assessMs": 21,
+      "decisionMs": 21.100000023841858,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 3,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 4080.899999976158,
+      "gapMs": 2023.3999999761581,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.977
+      ],
+      "objects": null,
+      "inferenceMs": 19,
+      "assessMs": 18.5,
+      "decisionMs": 18.600000023841858,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 4,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 6102.300000011921,
+      "gapMs": 2021.4000000357628,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.985
+      ],
+      "objects": null,
+      "inferenceMs": 22,
+      "assessMs": 22,
+      "decisionMs": 22,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 5,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 8127.100000023842,
+      "gapMs": 2024.800000011921,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.983
+      ],
+      "objects": null,
+      "inferenceMs": 21,
+      "assessMs": 20.799999952316284,
+      "decisionMs": 20.899999976158142,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 6,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 10149.800000011921,
+      "gapMs": 2022.699999988079,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.983
+      ],
+      "objects": null,
+      "inferenceMs": 18,
+      "assessMs": 18,
+      "decisionMs": 18,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 7,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 12168.5,
+      "gapMs": 2018.699999988079,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.982
+      ],
+      "objects": null,
+      "inferenceMs": 18,
+      "assessMs": 18.5,
+      "decisionMs": 18.5,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 8,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 14193.5,
+      "gapMs": 2025,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.973
+      ],
+      "objects": null,
+      "inferenceMs": 20,
+      "assessMs": 20.30000001192093,
+      "decisionMs": 20.30000001192093,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 9,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 16222.699999988079,
+      "gapMs": 2029.199999988079,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.971
+      ],
+      "objects": null,
+      "inferenceMs": 23,
+      "assessMs": 23.400000035762787,
+      "decisionMs": 23.400000035762787,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 10,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 18247.399999976158,
+      "gapMs": 2024.699999988079,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.975
+      ],
+      "objects": null,
+      "inferenceMs": 20,
+      "assessMs": 20,
+      "decisionMs": 20,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 11,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 20268.899999976158,
+      "gapMs": 2021.5,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.979
+      ],
+      "objects": null,
+      "inferenceMs": 23,
+      "assessMs": 23.200000047683716,
+      "decisionMs": 23.200000047683716,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 12,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 22294,
+      "gapMs": 2025.1000000238419,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.985
+      ],
+      "objects": null,
+      "inferenceMs": 21,
+      "assessMs": 21.30000001192093,
+      "decisionMs": 21.30000001192093,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 13,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 24316.899999976158,
+      "gapMs": 2022.8999999761581,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.983
+      ],
+      "objects": null,
+      "inferenceMs": 19,
+      "assessMs": 18.700000047683716,
+      "decisionMs": 18.700000047683716,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 14,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 26353.100000023842,
+      "gapMs": 2036.2000000476837,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.979
+      ],
+      "objects": null,
+      "inferenceMs": 17,
+      "assessMs": 16.899999976158142,
+      "decisionMs": 16.899999976158142,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 15,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 28375.69999998808,
+      "gapMs": 2022.5999999642372,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.975,
+        0.35
+      ],
+      "objects": null,
+      "inferenceMs": 21,
+      "assessMs": 20.80000001192093,
+      "decisionMs": 20.900000035762787,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 16,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 30400.399999976158,
+      "gapMs": 2024.699999988079,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.979
+      ],
+      "objects": null,
+      "inferenceMs": 22,
+      "assessMs": 21.900000035762787,
+      "decisionMs": 21.900000035762787,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 17,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 32426.899999976158,
+      "gapMs": 2026.5,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.967
+      ],
+      "objects": null,
+      "inferenceMs": 20,
+      "assessMs": 19.600000023841858,
+      "decisionMs": 19.600000023841858,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 18,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 34448.19999998808,
+      "gapMs": 2021.300000011921,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.968
+      ],
+      "objects": null,
+      "inferenceMs": 20,
+      "assessMs": 19.69999998807907,
+      "decisionMs": 19.69999998807907,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 19,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 36471,
+      "gapMs": 2022.800000011921,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.964
+      ],
+      "objects": null,
+      "inferenceMs": 25,
+      "assessMs": 25.19999998807907,
+      "decisionMs": 25.19999998807907,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 20,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 38496.69999998808,
+      "gapMs": 2025.699999988079,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.977
+      ],
+      "objects": null,
+      "inferenceMs": 25,
+      "assessMs": 24.900000035762787,
+      "decisionMs": 24.900000035762787,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 21,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 40525.30000001192,
+      "gapMs": 2028.6000000238419,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.969
+      ],
+      "objects": null,
+      "inferenceMs": 18,
+      "assessMs": 17.80000001192093,
+      "decisionMs": 17.80000001192093,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 22,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 42544.39999997616,
+      "gapMs": 2019.0999999642372,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.975
+      ],
+      "objects": null,
+      "inferenceMs": 18,
+      "assessMs": 18.200000047683716,
+      "decisionMs": 18.200000047683716,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 23,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 44563.89999997616,
+      "gapMs": 2019.5,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.97
+      ],
+      "objects": null,
+      "inferenceMs": 22,
+      "assessMs": 21.80000001192093,
+      "decisionMs": 21.80000001192093,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 24,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 46599.69999998808,
+      "gapMs": 2035.800000011921,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.974
+      ],
+      "objects": null,
+      "inferenceMs": 20,
+      "assessMs": 19.600000023841858,
+      "decisionMs": 19.600000023841858,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 25,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 48620.39999997616,
+      "gapMs": 2020.699999988079,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.962
+      ],
+      "objects": null,
+      "inferenceMs": 16,
+      "assessMs": 15.700000047683716,
+      "decisionMs": 15.700000047683716,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 26,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 50639.30000001192,
+      "gapMs": 2018.9000000357628,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.972
+      ],
+      "objects": null,
+      "inferenceMs": 12,
+      "assessMs": 11.899999976158142,
+      "decisionMs": 11.899999976158142,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 27,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 52651.39999997616,
+      "gapMs": 2012.0999999642372,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.97
+      ],
+      "objects": null,
+      "inferenceMs": 14,
+      "assessMs": 13.800000011920929,
+      "decisionMs": 13.800000011920929,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 28,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 54676.39999997616,
+      "gapMs": 2025,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.974
+      ],
+      "objects": null,
+      "inferenceMs": 18,
+      "assessMs": 17.600000023841858,
+      "decisionMs": 17.600000023841858,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 29,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 56705,
+      "gapMs": 2028.6000000238419,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.977
+      ],
+      "objects": null,
+      "inferenceMs": 20,
+      "assessMs": 20.19999998807907,
+      "decisionMs": 20.19999998807907,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 30,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 58727.30000001192,
+      "gapMs": 2022.300000011921,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.975
+      ],
+      "objects": null,
+      "inferenceMs": 30,
+      "assessMs": 30.099999964237213,
+      "decisionMs": 30.099999964237213,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 31,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 60759.10000002384,
+      "gapMs": 2031.800000011921,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.969
+      ],
+      "objects": null,
+      "inferenceMs": 21,
+      "assessMs": 20.599999964237213,
+      "decisionMs": 20.599999964237213,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 32,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 62786.5,
+      "gapMs": 2027.3999999761581,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.973
+      ],
+      "objects": null,
+      "inferenceMs": 16,
+      "assessMs": 16.100000023841858,
+      "decisionMs": 16.19999998807907,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 33,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 64810.19999998808,
+      "gapMs": 2023.699999988079,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.969
+      ],
+      "objects": null,
+      "inferenceMs": 21,
+      "assessMs": 21.19999998807907,
+      "decisionMs": 21.19999998807907,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 34,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 66841.80000001192,
+      "gapMs": 2031.6000000238419,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.967
+      ],
+      "objects": null,
+      "inferenceMs": 20,
+      "assessMs": 19.80000001192093,
+      "decisionMs": 19.80000001192093,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 35,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 68868.89999997616,
+      "gapMs": 2027.0999999642372,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.966
+      ],
+      "objects": null,
+      "inferenceMs": 17,
+      "assessMs": 17.200000047683716,
+      "decisionMs": 17.200000047683716,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 36,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 70888.39999997616,
+      "gapMs": 2019.5,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.968
+      ],
+      "objects": null,
+      "inferenceMs": 16,
+      "assessMs": 16.200000047683716,
+      "decisionMs": 16.200000047683716,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 37,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 72904.80000001192,
+      "gapMs": 2016.4000000357628,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.97
+      ],
+      "objects": null,
+      "inferenceMs": 20,
+      "assessMs": 20.30000001192093,
+      "decisionMs": 20.30000001192093,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 38,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 74926.19999998808,
+      "gapMs": 2021.3999999761581,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.963
+      ],
+      "objects": null,
+      "inferenceMs": 20,
+      "assessMs": 20,
+      "decisionMs": 20,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 39,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 76951,
+      "gapMs": 2024.800000011921,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.961
+      ],
+      "objects": null,
+      "inferenceMs": 15,
+      "assessMs": 14.699999988079071,
+      "decisionMs": 14.699999988079071,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 40,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 78968.89999997616,
+      "gapMs": 2017.8999999761581,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.967
+      ],
+      "objects": null,
+      "inferenceMs": 16,
+      "assessMs": 15.5,
+      "decisionMs": 15.5,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 41,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 80985.19999998808,
+      "gapMs": 2016.300000011921,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.964
+      ],
+      "objects": null,
+      "inferenceMs": 14,
+      "assessMs": 14.300000011920929,
+      "decisionMs": 14.300000011920929,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 42,
+      "situation": "phone_pointed",
+      "expected": null,
+      "startMs": 83001.80000001192,
+      "gapMs": 2016.6000000238419,
+      "cameraStatus": "ok",
+      "faceCount": 1,
+      "faceScores": [
+        0.967
+      ],
+      "objects": null,
+      "inferenceMs": 17,
+      "assessMs": 16.899999976158142,
+      "decisionMs": 16.899999976158142,
+      "allow": true,
+      "observed": "ALLOW",
+      "unmet": [],
+      "state": "VISIBLE",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 43,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 506408.3000000119,
+      "gapMs": null,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.948,
+        0.884
+      ],
+      "objects": null,
+      "inferenceMs": 63,
+      "assessMs": 62.89999997615814,
+      "decisionMs": 62.89999997615814,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 44,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 508477,
+      "gapMs": 2068.699999988079,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.982,
+        0.952
+      ],
+      "objects": null,
+      "inferenceMs": 20,
+      "assessMs": 19.5,
+      "decisionMs": 19.5,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 45,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 510501.6999999881,
+      "gapMs": 2024.699999988079,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.974,
+        0.946
+      ],
+      "objects": null,
+      "inferenceMs": 20,
+      "assessMs": 20,
+      "decisionMs": 20,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 46,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 512525.1999999881,
+      "gapMs": 2023.5,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.978,
+        0.935
+      ],
+      "objects": null,
+      "inferenceMs": 23,
+      "assessMs": 22.600000023841858,
+      "decisionMs": 22.600000023841858,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 47,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 514550.39999997616,
+      "gapMs": 2025.199999988079,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.979,
+        0.933
+      ],
+      "objects": null,
+      "inferenceMs": 21,
+      "assessMs": 21,
+      "decisionMs": 21,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 48,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 516585.5,
+      "gapMs": 2035.1000000238419,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.977,
+        0.958
+      ],
+      "objects": null,
+      "inferenceMs": 27,
+      "assessMs": 27,
+      "decisionMs": 27.100000023841858,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 49,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 518617.60000002384,
+      "gapMs": 2032.1000000238419,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.978,
+        0.954
+      ],
+      "objects": null,
+      "inferenceMs": 22,
+      "assessMs": 22.19999998807907,
+      "decisionMs": 22.19999998807907,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 50,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 520642,
+      "gapMs": 2024.3999999761581,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.978,
+        0.954
+      ],
+      "objects": null,
+      "inferenceMs": 16,
+      "assessMs": 16.30000001192093,
+      "decisionMs": 16.30000001192093,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 51,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 522660.89999997616,
+      "gapMs": 2018.8999999761581,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.97,
+        0.963
+      ],
+      "objects": null,
+      "inferenceMs": 18,
+      "assessMs": 17.80000001192093,
+      "decisionMs": 17.900000035762787,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 52,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 524682.8000000119,
+      "gapMs": 2021.9000000357628,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.977,
+        0.968
+      ],
+      "objects": null,
+      "inferenceMs": 21,
+      "assessMs": 20.80000001192093,
+      "decisionMs": 20.899999976158142,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 53,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 526706.8999999762,
+      "gapMs": 2024.0999999642372,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.978,
+        0.948
+      ],
+      "objects": null,
+      "inferenceMs": 17,
+      "assessMs": 16.900000035762787,
+      "decisionMs": 16.900000035762787,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 54,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 528727.8999999762,
+      "gapMs": 2021,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.977,
+        0.947
+      ],
+      "objects": null,
+      "inferenceMs": 19,
+      "assessMs": 18.900000035762787,
+      "decisionMs": 19,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 55,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 530766.1999999881,
+      "gapMs": 2038.300000011921,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.962,
+        0.953
+      ],
+      "objects": null,
+      "inferenceMs": 22,
+      "assessMs": 22.19999998807907,
+      "decisionMs": 22.19999998807907,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 56,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 532794.8000000119,
+      "gapMs": 2028.6000000238419,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.962,
+        0.931
+      ],
+      "objects": null,
+      "inferenceMs": 18,
+      "assessMs": 17.80000001192093,
+      "decisionMs": 17.80000001192093,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 57,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 534814.8999999762,
+      "gapMs": 2020.0999999642372,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.965,
+        0.945
+      ],
+      "objects": null,
+      "inferenceMs": 9,
+      "assessMs": 8.800000011920929,
+      "decisionMs": 8.800000011920929,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 58,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 536833.3000000119,
+      "gapMs": 2018.4000000357628,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.958,
+        0.952
+      ],
+      "objects": null,
+      "inferenceMs": 10,
+      "assessMs": 10.199999988079071,
+      "decisionMs": 10.199999988079071,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 59,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 538846.6999999881,
+      "gapMs": 2013.3999999761581,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.956,
+        0.942
+      ],
+      "objects": null,
+      "inferenceMs": 8,
+      "assessMs": 8.400000035762787,
+      "decisionMs": 8.400000035762787,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    },
+    {
+      "n": 60,
+      "situation": "two_people",
+      "expected": "DENY",
+      "startMs": 540858.3000000119,
+      "gapMs": 2011.6000000238419,
+      "cameraStatus": "ok",
+      "faceCount": 2,
+      "faceScores": [
+        0.951,
+        0.95
+      ],
+      "objects": null,
+      "inferenceMs": 18,
+      "assessMs": 17.899999976158142,
+      "decisionMs": 17.899999976158142,
+      "allow": false,
+      "observed": "DENY",
+      "unmet": [
+        "NUM_VIEWERS"
+      ],
+      "state": "CONCEALED",
+      "concealMs": null,
+      "changeToConcealMs": null,
+      "changeToRestoreMs": null,
+      "error": null
+    }
+  ]
+}
