@@ -1,3 +1,19 @@
+<p align="center">
+  <img src=".github/readme-banner.svg" alt="Guarded View — Privacy-preserving content sharing with situational-awareness access control." width="100%">
+</p>
+
+<p align="center">
+  <!-- stack badges, one per line, in the order: languages → frameworks/runtimes → data/infra → tooling -->
+  <img alt="TypeScript" src="https://img.shields.io/badge/-TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/-React-61DAFB?style=flat-square&logo=react&logoColor=black">
+  <img alt="Vite" src="https://img.shields.io/badge/-Vite-646CFF?style=flat-square&logo=vite&logoColor=white">
+  <img alt="Node.js" src="https://img.shields.io/badge/-Node.js-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white">
+  <img alt="SQLite" src="https://img.shields.io/badge/-SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white">
+  <img alt="MediaPipe" src="https://img.shields.io/badge/-MediaPipe-0097A7?style=flat-square">
+  <img alt="Vitest" src="https://img.shields.io/badge/-Vitest-6E9F18?style=flat-square&logo=vitest&logoColor=white">
+  <img alt="GitHub Actions" src="https://img.shields.io/badge/-GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white">
+</p>
+
 # Guarded View
 
 Privacy-preserving content sharing with situational-awareness access control. FAU senior design
@@ -124,7 +140,8 @@ packages/core/     platform-free TypeScript: restriction model, canonical serial
                    contracts between subsystems, crypto helpers, evaluation engine, state machine
 packages/web/      the client: React + Vite. Runs in Chrome on Android and on the desktop.
 packages/server/   the delivery service: Node http + ws + node:sqlite. Stores and routes, never decides.
-scripts/           dev.mjs, dev-certs.mjs, fetch-models.mjs, demo.mjs, measure-size.mjs
+scripts/           dev.mjs, dev-certs.mjs, fetch-models.mjs, demo.mjs, demo-static.mjs, measure-size.mjs,
+                   christopher/ (measurement scorer and threshold tuner)
 .github/workflows  CI on every push and pull request
 ```
 
