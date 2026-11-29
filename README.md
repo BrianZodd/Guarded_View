@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/readme-banner.svg" alt="Guarded View — Privacy-preserving content sharing with situational-awareness access control." width="100%">
+  <img src=".github/readme-banner.webp" alt="Guarded View — Privacy-preserving content sharing with situational-awareness access control." width="100%">
 </p>
 
 <p align="center">
