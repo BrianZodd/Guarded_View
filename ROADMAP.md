@@ -12,6 +12,13 @@ Instructions live in `BLUEPRINT.md`; this file owns the state. The dated history
 
 ## Current focus
 
+**2026-12-06 — UI/UX pass after the first demo's feedback** (branch `brian/1.5-ui-polish-security-levels`).
+Step 3 of compose is now three security levels (Basic, Sensitive, Classified) with the per-feature switches
+under "Advanced" (`DECISIONS.md` 2026-12-06), and every screen was restyled: a bottom tab bar on phones, a
+photo drop zone, person cards, level badges in the inbox and viewer, an icon list on the consent step and a
+sticky Back/Next bar. Checked in the Browser pane on `?demo=fake` at desktop and 375 px widths (send as
+Classified, receive, consent screen). Not checked: a real phone, the real server sign-in flow.
+
 **2026-11-15 — integration branch `brian/1.5.2-integration`** (Brian + Claude Code session, 2026-11-14 and
 2026-11-15). HEAD `68e566c`, built on `main` at `8eed36f`. No `origin/brian/1.5.2-integration` ref exists in
 this checkout and no PR is open. Commit list: `git log --oneline 8eed36f..HEAD`.
