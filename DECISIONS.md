@@ -332,3 +332,16 @@ the package again. The screen now says exactly that; it used to say nothing is s
 arrives, which was not true. Concealing on every lost link was the other reading and was not taken,
 because no requirement asks for it. Separately, a login that runs out while the socket is down now counts
 as a lost session, which renews it and conceals the viewer meanwhile.
+
+## 2026-12-06 — Three security levels replace the wall of switches on step 3
+
+Professor feedback from the first demo asked for an interface the general public finds easy. Step 3 now
+opens on three cards, Basic, Sensitive and Classified (Brian's call), each a superset of the one below:
+Basic is one viewer and only the recipients (the old "Only them, alone"), Sensitive adds `NO_EXT_RECORDING`,
+Classified adds `NO_EXT_DISPLAY` and `RECORD_SA`. Basic is picked from the start, so most sends need no
+choice on that step. The per-restriction switches, saved sets and earlier sends sit under "Advanced"; any
+set that is not exactly a level shows as Custom. `MAX_VIEWERS`, `DENY_PEOPLE` and `ALLOWED_LOCATION` stay
+Advanced-only: the first two need per-send values, and a location needs the sender's own fix. Classified
+says on its card that a phone cannot confirm it has no second screen, so there it stays concealed until the
+sender unlocks it. The "Private, here" preset went with the old chips. Levels are a UI grouping only; the
+restriction types and canonical form are unchanged (invariant 7). Code: `web/src/ui/securityLevels.ts`.

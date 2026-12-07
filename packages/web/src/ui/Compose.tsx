@@ -8,6 +8,8 @@ import { PreSendSummary } from './PreSendSummary.tsx';
 import { RecipientsStep } from './RecipientsStep.tsx';
 import { RestrictionBuilder, type EarlierSet } from './RestrictionBuilder.tsx';
 import { buildRestrictionSet, emptyDraft, type RestrictionDraft } from './restrictionForm.ts';
+import { followRecipients, levelDraft } from './securityLevels.ts';
+import { CheckIcon, SendIcon } from './icons.tsx';
 
 /**
  * The sender's authoring flow in exactly four steps (NFR-18): content, recipients, restrictions,
@@ -76,7 +78,8 @@ export function Compose({ api, self, onDone, onSend, onSent }: ComposeProps) {
   const [content, setContent] = useState<ComposeContent | null>(null);
   const [title, setTitle] = useState('');
   const [recipients, setRecipients] = useState<string[]>([]);
-  const [draft, setDraft] = useState<RestrictionDraft>(emptyDraft);
+  // Basic is picked from the start, so the restrictions step is already complete for most sends.
+  const [draft, setDraft] = useState<RestrictionDraft>(() => levelDraft('basic', emptyDraft(), []));
   const [accounts, setAccounts] = useState<AccountEntry[] | null>(null);
   const [peopleError, setPeopleError] = useState<string | null>(null);
   const [link, setLink] = useState<LinkResult | null>(null);
@@ -124,6 +127,12 @@ export function Compose({ api, self, onDone, onSend, onSent }: ComposeProps) {
     return () => { live = false; };
   }, [step, accounts, recipients, built]);
 
+  /** New recipients; a form on a security level follows them, so its people list stays exactly the recipients. */
+  function changeRecipients(next: string[]): void {
+    setDraft((d) => followRecipients(d, recipients, next));
+    setRecipients(next);
+  }
+
   // Whether the current step is complete enough to move on.
   const ready = [contentReady(content, title), recipients.length > 0, built.ok, true][step] ?? false;
 
@@ -161,20 +170,20 @@ export function Compose({ api, self, onDone, onSend, onSent }: ComposeProps) {
   }
 
   return (
-    <main>
+    <main className="compose">
       <h1>Protect something</h1>
 
       {/* The "1 2 3 4" progress row from BLUEPRINT.md Stage 6. */}
-      <ol className="steps">
+      <ol className="steps" aria-label={`Step ${step + 1} of ${STEP_NAMES.length}`}>
         {STEP_NAMES.map((name, i) => (
           <li key={name} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
-            <span>{i + 1}</span> {name}
+            <span>{i < step ? <CheckIcon /> : i + 1}</span> {name}
           </li>
         ))}
       </ol>
 
       {step === 0 && <ContentStep content={content} title={title} onContent={setContent} onTitle={setTitle} />}
-      {step === 1 && <RecipientsStep people={people} error={peopleError} selected={recipients} onChange={setRecipients} />}
+      {step === 1 && <RecipientsStep people={people} error={peopleError} selected={recipients} onChange={changeRecipients} />}
       {step === 2 && (
         <RestrictionBuilder
           draft={draft}
@@ -191,26 +200,26 @@ export function Compose({ api, self, onDone, onSend, onSent }: ComposeProps) {
       )}
       {step === 3 && <LinkStatus link={link} />}
 
-      <div className="actions">
+      {sendError && <p className="bad" role="alert">{sendError}</p>}
+      {step === 3 && !onSend && (
+        <p className="note">Sending is switched off here.</p>
+      )}
+
+      <div className="actions sticky">
         {step === 0
           ? <button type="button" className="secondary" onClick={onDone}>Cancel</button>
           : <button type="button" className="secondary" disabled={sending} onClick={() => setStep(step - 1)}>Back</button>}
         {step < 3
           ? <button type="button" disabled={!ready} onClick={() => setStep(step + 1)}>Next</button>
-          : <button type="button" disabled={!onSend || sending || !link?.ok} onClick={send}>{sending ? 'Sending…' : 'Send'}</button>}
+          : <button type="button" className="with-icon" disabled={!onSend || sending || !link?.ok} onClick={send}>{!sending && <SendIcon />}{sending ? 'Sending…' : 'Send'}</button>}
       </div>
-
-      {step === 3 && !onSend && (
-        <p className="note">Sending is switched off here.</p>
-      )}
-      {sendError && <p className="bad">{sendError}</p>}
     </main>
   );
 }
 
 /** The Identity Linker's answer on the review step: checking, every problem, or all clear. */
 function LinkStatus({ link }: { link: LinkResult | null }) {
-  if (!link) return <p className="note">Checking each person's account…</p>;
+  if (!link) return <p className="note" role="status">Checking each person's account…</p>;
   if (!link.ok) {
     return (
       <ul className="bad" aria-label="Problems with the recipients">
@@ -218,5 +227,5 @@ function LinkStatus({ link }: { link: LinkResult | null }) {
       </ul>
     );
   }
-  return <p className="note">Every person is a registered account with a usable key.</p>;
+  return <p className="note ok-line"><CheckIcon /> Every person is a registered account with a usable key.</p>;
 }

@@ -1,41 +1,9 @@
 import { parseRestrictionSet, type RestrictionSet } from '@guarded-view/core';
-import { DEFAULT_RADIUS_M, emptyDraft, type RestrictionDraft } from './restrictionForm.ts';
 
 /**
- * FR-13: ready-made and saved restriction sets, so a sender who sends the same kind of thing again
- * picks one chip instead of setting every switch (and NFR-18 stays within four steps).
+ * FR-13: saved restriction sets, so a sender who sends the same kind of thing again picks one chip
+ * instead of setting every switch. The ready-made sets are the security levels in securityLevels.ts.
  */
-
-/** A built-in preset rewrites the form; it may use the chosen recipients and a location already captured. */
-export interface BuiltInPreset {
-  name: string;
-  apply(current: RestrictionDraft, recipients: string[]): RestrictionDraft;
-}
-
-/** "Only them, alone" from BLUEPRINT.md Stage 6: one person in front of the screen, and it must be a recipient. */
-function onlyThemAlone(current: RestrictionDraft, recipients: string[]): RestrictionDraft {
-  // Start from a blank form but keep any location the sender already captured.
-  const draft = { ...emptyDraft(), location: current.location, radiusM: current.radiusM };
-  draft.on.NUM_VIEWERS = true;
-  draft.numViewers = 1;
-  draft.on.ALLOW_PEOPLE = true;
-  draft.allowPeople = [...recipients];
-  return draft;
-}
-
-export const BUILT_IN_PRESETS: readonly BuiltInPreset[] = [
-  { name: 'Only them, alone', apply: onlyThemAlone },
-  {
-    // "Private, here" = "Only them, alone" plus ALLOWED_LOCATION at 100 m around the sender's location.
-    name: 'Private, here',
-    apply(current, recipients) {
-      const draft = onlyThemAlone(current, recipients);
-      draft.on.ALLOWED_LOCATION = true;
-      draft.radiusM = DEFAULT_RADIUS_M;
-      return draft;
-    },
-  },
-];
 
 /** A set the sender saved under a name. Kept on this device only. */
 export interface SavedPreset {
