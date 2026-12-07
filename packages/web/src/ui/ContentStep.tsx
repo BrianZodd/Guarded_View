@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { ImageIcon } from './icons.tsx';
 
 /**
  * Compose step 1 (WBS 10.1): pick the photo to protect and give it a title. The draft lives in memory
@@ -47,10 +48,23 @@ export function ContentStep({ content, title, onContent, onTitle }: ContentStepP
   const autoTitle = useRef('');
   const preview = useObjectUrl(content?.kind === 'image' ? content.file : null);
 
+  const [dragging, setDragging] = useState(false);
+
   /** A photo was picked: check it, keep it, and suggest a title from its file name. */
   function pickFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (file) take(file);
+  }
+
+  /** A photo dropped on the picker goes through the same checks as one chosen in the dialog. */
+  function drop(e: DragEvent<HTMLLabelElement>) {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) take(file);
+  }
+
+  function take(file: File) {
     // Checked again here in case the file dialog's filter was bypassed.
     if (!(DISPLAYABLE_IMAGE_TYPES as readonly string[]).includes(file.type)) {
       setError('That kind of photo cannot be shown to the recipient. Pick a JPEG, PNG, WebP, GIF or AVIF photo.');
@@ -71,13 +85,30 @@ export function ContentStep({ content, title, onContent, onTitle }: ContentStepP
 
   return (
     <section className="card">
-      <label className="field" htmlFor={fileId}>
-        <span>Choose a photo</span>
-        <input id={fileId} type="file" accept={DISPLAYABLE_IMAGE_TYPES.join(',')} onChange={pickFile} />
+      <h2>What are you protecting?</h2>
+      <label
+        className={`dropzone${preview ? ' has-file' : ''}${dragging ? ' dragging' : ''}`}
+        htmlFor={fileId}
+        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={drop}
+      >
+        <input id={fileId} className="visually-hidden" type="file" aria-label="Choose a photo" accept={DISPLAYABLE_IMAGE_TYPES.join(',')} onChange={pickFile} />
+        {preview ? (
+          <>
+            <img className="preview" src={preview} alt="The photo you picked" />
+            <span className="dropzone-action">Choose a different photo</span>
+          </>
+        ) : (
+          <>
+            <ImageIcon />
+            <span className="dropzone-title">Choose a photo</span>
+            <span className="note">or drop one here · JPEG, PNG, WebP, GIF or AVIF, up to 10 MB</span>
+          </>
+        )}
       </label>
 
-      {error && <p className="bad">{error}</p>}
-      {preview && <img className="preview" src={preview} alt="The photo you picked" />}
+      {error && <p className="bad" role="alert">{error}</p>}
 
       <label className="field" htmlFor={titleId}>
         <span>Title</span>

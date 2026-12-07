@@ -8,6 +8,8 @@ import type { ApiClient } from '../api.ts';
 import { requestScreenDetails } from '../ss2/display.ts';
 import { SecureRenderer, isRenderable } from '../ss3/SecureRenderer.tsx';
 import { useViewerSession } from '../ss3/useViewerSession.ts';
+import { CameraIcon, LockIcon, PhoneIcon, PinIcon, ScreenIcon } from './icons.tsx';
+import { LevelBadge } from './LevelBadge.tsx';
 import { onReconnect } from './pushHub.ts';
 
 /**
@@ -69,12 +71,15 @@ export function Viewer({ api, packageId, self, unwrap, startAssessor, onClose }:
   return (
     <main>
       <div className="viewer-head">
-        <h1>{pkg?.title ?? 'Protected item'}</h1>
+        <div>
+          <h1>{pkg?.title ?? 'Protected item'}</h1>
+          {pkg && <p className="note">from {pkg.senderId} · <LevelBadge set={pkg.restrictions} /></p>}
+        </div>
         {/* Once the session runs, its own Close conceals first; before that there is nothing to conceal. */}
         {!(pkg && consent) && <button type="button" className="secondary" onClick={onClose}>Close</button>}
       </div>
       {refusal && <section className="card"><p className="bad" role="alert">{refusal}</p></section>}
-      {!refusal && !pkg && <section className="card"><p>Loading…</p></section>}
+      {!refusal && !pkg && <section className="card"><p className="note" role="status">Loading…</p></section>}
       {/* nova: photos only — other kinds never reach the session, so no key is asked for and nothing is decrypted; upgrade with SS3's text path (ROADMAP open item). */}
       {pkg && !isRenderable(pkg.contentType) && (
         <section className="card">
@@ -111,21 +116,30 @@ function ConsentGate({ pkg, onAccept, onDecline }: { pkg: PackageView; onAccept(
     onAccept(consent);
   }
   return (
-    <section className="card" aria-label="Before you open this">
-      <p>
-        To show this, your camera checks your surroundings for as long as it is open. The check runs on
-        this device: the camera picture is not recorded and never leaves it.
-      </p>
-      {hasRestriction(pkg.restrictions, 'NO_EXT_RECORDING') && <p>It also checks that no other phone is in view.</p>}
-      {hasRestriction(pkg.restrictions, 'ALLOWED_LOCATION') && <p>It also checks where you are, so your browser will ask for your location.</p>}
-      {needsDisplay && <p>It also checks that no second screen or projector is connected, so your browser may ask to see your screens.</p>}
-      {/* Security review (WBS 15.6): an automatic unlock request carries a summary of the check, so say what it holds. */}
-      <p>
-        If it cannot be shown, the sender is asked to unlock it and is told which rule was not met and how many
-        people the camera saw{hasRestriction(pkg.restrictions, 'ALLOWED_LOCATION') ? ', and where you are' : ''}.
-      </p>
+    <section className="card consent" aria-label="Before you open this">
+      <h2>Before you open this</h2>
+      <ul className="consent-list">
+        <li>
+          <CameraIcon />
+          <span>
+            To show this, your camera checks your surroundings for as long as it is open. The check runs on
+            this device: the camera picture is not recorded and never leaves it.
+          </span>
+        </li>
+        {hasRestriction(pkg.restrictions, 'NO_EXT_RECORDING') && <li><PhoneIcon /><span>It also checks that no other phone is in view.</span></li>}
+        {hasRestriction(pkg.restrictions, 'ALLOWED_LOCATION') && <li><PinIcon /><span>It also checks where you are, so your browser will ask for your location.</span></li>}
+        {needsDisplay && <li><ScreenIcon /><span>It also checks that no second screen or projector is connected, so your browser may ask to see your screens.</span></li>}
+        {/* Security review (WBS 15.6): an automatic unlock request carries a summary of the check, so say what it holds. */}
+        <li>
+          <LockIcon />
+          <span>
+            If it cannot be shown, the sender is asked to unlock it and is told which rule was not met and how many
+            people the camera saw{hasRestriction(pkg.restrictions, 'ALLOWED_LOCATION') ? ', and where you are' : ''}.
+          </span>
+        </li>
+      </ul>
       {recordSa && (
-        <fieldset className="checklist">
+        <fieldset className="checklist question">
           <legend>The sender may want to see your surroundings if you ask them to unlock this. Allow that?</legend>
           <label><input type="radio" name="record-sa" checked={keepPicture === true} onChange={() => setKeepPicture(true)} /> Yes</label>
           <label><input type="radio" name="record-sa" checked={keepPicture === false} onChange={() => setKeepPicture(false)} /> No</label>
@@ -273,8 +287,10 @@ function Session({ pkg, self, consent, api, unwrap, startAssessor, onClose }: Se
       {consent.screenList === false && (
         <p className="note">Your browser did not share the list of screens, so this app cannot confirm that no second screen is connected. It may stay hidden for that reason.</p>
       )}
-      <p className="note camera-label">Your camera (the picture stays on this device)</p>
-      <video ref={videoRef} playsInline muted className="gv-camera" />
+      <div className="camera-row">
+        <video ref={videoRef} playsInline muted className="gv-camera" />
+        <p className="note camera-label">Your camera. The picture stays on this device.</p>
+      </div>
       <div className="actions">
         <button type="button" className="secondary" onClick={close}>Close</button>
       </div>
