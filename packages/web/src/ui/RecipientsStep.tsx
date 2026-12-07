@@ -23,16 +23,17 @@ export function toggleRecipient(selected: string[], person: string, on: boolean)
 export function RecipientsStep({ people, error, selected, onChange }: RecipientsStepProps) {
   const uid = useId();
   // Loading and failure get their own messages instead of an empty list that looks like "nobody".
-  if (error) return <section className="card"><p className="bad">{error}</p></section>;
-  if (!people) return <section className="card"><p>Loading people…</p></section>;
-  if (people.length === 0) return <section className="card"><p>There is nobody else to send to yet.</p></section>;
+  if (error) return <section className="card"><h2>Who is it for?</h2><p className="bad">{error}</p></section>;
+  if (!people) return <section className="card"><h2>Who is it for?</h2><p className="note" role="status">Loading people…</p></section>;
+  if (people.length === 0) return <section className="card"><h2>Who is it for?</h2><p className="note">There is nobody else to send to yet.</p></section>;
 
   return (
     <section className="card">
-      <fieldset className="checklist">
-        <legend>Send to</legend>
+      <h2>Who is it for?</h2>
+      <fieldset className="checklist people">
+        <legend className="visually-hidden">Send to</legend>
         {people.map((person) => (
-          <label key={person} htmlFor={`${uid}-${person}`}>
+          <label key={person} htmlFor={`${uid}-${person}`} className="person" data-initial={person.charAt(0).toUpperCase()}>
             <input
               id={`${uid}-${person}`}
               type="checkbox"
@@ -43,7 +44,7 @@ export function RecipientsStep({ people, error, selected, onChange }: Recipients
           </label>
         ))}
       </fieldset>
-      <p className="note">{selected.length === 0 ? 'Pick at least one person.' : `${selected.length} selected`}</p>
+      <p className="note" role="status">{selected.length === 0 ? 'Pick at least one person. Only the people you pick get a key to open it.' : `${selected.length} selected`}</p>
     </section>
   );
 }

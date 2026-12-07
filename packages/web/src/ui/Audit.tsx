@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AuditEntry } from '@guarded-view/core';
 import type { ApiClient } from '../api.ts';
 import { auditDetail, auditKindWords } from './auditText.ts';
+import { ActivityIcon } from './icons.tsx';
 
 /**
  * The audit view (FR-17, NFR-12): what the server recorded about the packages this account sent and
@@ -39,13 +40,13 @@ export function Audit({ api }: AuditProps) {
 
   return (
     <main>
-      <div className="viewer-head">
+      <div className="page-head">
         <h1>Activity</h1>
         <button type="button" className="secondary" onClick={() => load()}>Refresh</button>
       </div>
       {error && <section className="card"><p className="bad" role="alert">{error}</p></section>}
-      {!error && !rows && <section className="card"><p>Loading…</p></section>}
-      {rows && rows.length === 0 && <section className="card"><p className="note">Nothing has been recorded yet.</p></section>}
+      {!error && !rows && <section className="card"><p className="note" role="status">Loading…</p></section>}
+      {rows && rows.length === 0 && <section className="card"><div className="empty"><ActivityIcon /><p className="note">Nothing has been recorded yet.</p></div></section>}
       {rows && rows.length > 0 && (
         <section className="card" aria-label="Activity record">
           <ul className="items">
