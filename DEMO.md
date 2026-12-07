@@ -59,6 +59,13 @@ above used a scratch database).
 On the phone, open `https://<laptop address>:8443/?setup` first. "Secure context: yes" means the certificate
 is trusted and the camera can work.
 
+**Phone on a USB cable instead (online or remote demos).** `npm run demo -- --usb` serves plain HTTP on
+`127.0.0.1:8080` only, with no certificate and no shared Wi-Fi. Run `adb reverse tcp:8080 tcp:8080` with the
+phone plugged in, then open `http://127.0.0.1:8080/` on the phone; Chrome treats a loopback address as a
+secure context, so the camera works. Each address (`localhost`, `127.0.0.1`, `laptop.localhost`) is its own
+browser origin with its own account keys, which lets the laptop and the phone each start from a clean one.
+`scrcpy` mirrors the phone into a window that can be screen-shared.
+
 ## Register the accounts
 
 Sign-in is by device keys, made and kept in the browser's storage for that origin. One browser profile holds
