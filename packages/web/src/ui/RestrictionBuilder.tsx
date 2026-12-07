@@ -1,13 +1,16 @@
 import { useId, useState, type Dispatch, type SetStateAction } from 'react';
 import type { RestrictionSet } from '@guarded-view/core';
-import { BUILT_IN_PRESETS, loadSavedPresets, savePreset, type SavedPreset } from './presets.ts';
+import { CheckIcon, ChevronIcon, LevelShield } from './icons.tsx';
+import { loadSavedPresets, savePreset, type SavedPreset } from './presets.ts';
 import { AUTHORABLE_TYPES, draftFromSet, type AuthorableType, type DraftErrors, type RestrictionDraft } from './restrictionForm.ts';
 import { toggleRecipient } from './RecipientsStep.tsx';
+import { SECURITY_LEVELS, levelDraft, matchLevel, securityLevel } from './securityLevels.ts';
 
 /**
- * Compose step 3 (WBS 10.2): the Restriction Builder. One switch per restriction the sender may
- * attach (FR-11), the values each one needs, and presets (FR-13). The words the recipient later sees
- * come from core's describe.ts; the labels here are only the sender's switches.
+ * Compose step 3 (WBS 10.2): the Restriction Builder. The sender picks one of three security levels
+ * (Basic, Sensitive, Classified); "Advanced" opens one switch per restriction (FR-11), the values
+ * each needs, and saved or earlier sets (FR-13). The words the recipient later sees come from core's
+ * describe.ts; the labels here are only the sender's switches.
  */
 
 /** Switch labels and the notes BLUEPRINT.md Stage 6 asks for under specific switches. */
@@ -61,6 +64,11 @@ export function RestrictionBuilder({ draft, setDraft, errors, built, people, rec
   const [presetName, setPresetName] = useState('');
   const [locationStatus, setLocationStatus] = useState<string | null>(null);
   const uid = useId();
+  const level = matchLevel(draft, recipients);
+  // A custom set opens with its switches showing; a level keeps them tucked away.
+  const [advanced, setAdvanced] = useState(level === null);
+  const anyOn = AUTHORABLE_TYPES.some((t) => draft.on[t]);
+  const chosen = level ? securityLevel(level) : null;
 
   /** Flip one switch. Turning on "only these people" with nobody picked starts from the recipients. */
   function toggle(type: AuthorableType, on: boolean) {
@@ -109,7 +117,7 @@ export function RestrictionBuilder({ draft, setDraft, errors, built, people, rec
       case 'ALLOWED_LOCATION':
         return (
           <>
-            <button type="button" onClick={locateMe}>Use my location</button>
+            <button type="button" className="secondary small" onClick={locateMe}>Use my location</button>
             {locationStatus && <p className="note">{locationStatus}</p>}
             <NumberField label="metres around that spot" value={draft.radiusM} onChange={(n) => setDraft((d) => ({ ...d, radiusM: n }))} />
           </>
@@ -120,43 +128,101 @@ export function RestrictionBuilder({ draft, setDraft, errors, built, people, rec
   }
 
   return (
-    <section className="card">
-      <div className="chips" role="group" aria-label="Presets">
-        {BUILT_IN_PRESETS.map((p) => (
-          <button type="button" key={p.name} onClick={() => setDraft((d) => p.apply(d, recipients))}>{p.name}</button>
-        ))}
-        {saved.map((p) => (
-          <button type="button" key={`saved:${p.name}`} onClick={() => setDraft((d) => draftFromSet(p.set, d))}>{p.name}</button>
+    <section className="card builder">
+      <h2 id={`${uid}-levels`}>How protected should it be?</h2>
+      <div className="levels" role="radiogroup" aria-labelledby={`${uid}-levels`}>
+        {SECURITY_LEVELS.map((l) => (
+          <label key={l.id} className={`level-card level-${l.id}`} htmlFor={`${uid}-level-${l.id}`}>
+            <input
+              id={`${uid}-level-${l.id}`}
+              type="radio"
+              name={`${uid}-level`}
+              value={l.id}
+              checked={level === l.id}
+              onChange={() => setDraft((d) => levelDraft(l.id, d, recipients))}
+            />
+            <span className="level-top">
+              <LevelShield rank={l.rank} size={34} />
+              <span className="level-check" aria-hidden="true"><CheckIcon /></span>
+            </span>
+            <span className="level-name">{l.name}</span>
+            <span className="level-rank">Level {l.rank}</span>
+            <span className="level-summary">{l.summary}</span>
+            <ul className="level-adds">
+              {l.adds.map((a) => <li key={a}>{a}</li>)}
+            </ul>
+          </label>
         ))}
       </div>
-      {earlier.length > 0 && (
-        <div className="chips" role="group" aria-label="Same as an earlier send">
-          {earlier.map((e, i) => (
-            <button type="button" className="secondary" key={`earlier:${i}`} onClick={() => setDraft((d) => draftFromSet(e.set, d))}>
-              Same as “{e.title}”
-            </button>
-          ))}
+
+      {chosen?.caveat && <p className="hint">{chosen.caveat}</p>}
+      {!level && anyOn && (
+        <p className="hint custom" role="status">
+          <LevelShield rank={0} size={20} /> Custom: you picked each feature yourself.
+        </p>
+      )}
+
+      <button
+        type="button"
+        className="disclosure"
+        aria-expanded={advanced}
+        aria-controls={`${uid}-advanced`}
+        onClick={() => setAdvanced((a) => !a)}
+      >
+        <ChevronIcon />Advanced: choose each feature
+      </button>
+
+      {/* Errors from switches are only possible in a custom set, so they show even with Advanced closed. */}
+      {!advanced && Object.keys(errors).some((k) => k !== 'set') && (
+        <p className="bad">Something under Advanced needs fixing. Open it to see what.</p>
+      )}
+
+      {advanced && (
+        <div className="advanced" id={`${uid}-advanced`}>
+          {(saved.length > 0 || earlier.length > 0) && (
+            <div className="reuse">
+              <p className="eyebrow">Start from</p>
+              {saved.length > 0 && (
+                <div className="chips" role="group" aria-label="Saved restrictions">
+                  {saved.map((p) => (
+                    <button type="button" key={`saved:${p.name}`} onClick={() => setDraft((d) => draftFromSet(p.set, d))}>{p.name}</button>
+                  ))}
+                </div>
+              )}
+              {earlier.length > 0 && (
+                <div className="chips" role="group" aria-label="Same as an earlier send">
+                  {earlier.map((e, i) => (
+                    <button type="button" className="secondary" key={`earlier:${i}`} onClick={() => setDraft((d) => draftFromSet(e.set, d))}>
+                      Same as “{e.title}”
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="switches">
+            {AUTHORABLE_TYPES.map((type) => (
+              <div className={draft.on[type] ? 'restriction on' : 'restriction'} key={type}>
+                <label className="toggle" htmlFor={`${uid}-${type}`}>
+                  <span>{LABELS[type].label}</span>
+                  <input id={`${uid}-${type}`} type="checkbox" role="switch" checked={draft.on[type]} onChange={(e) => toggle(type, e.target.checked)} />
+                </label>
+                {LABELS[type].note && <p className="note">{LABELS[type].note}</p>}
+                {draft.on[type] && fields(type) && <div className="restriction-fields">{fields(type)}</div>}
+                {errors[type] && <p className="bad">{errors[type]}</p>}
+              </div>
+            ))}
+          </div>
+
+          <div className="save-preset">
+            <input type="text" aria-label="Name these restrictions" placeholder="Save these settings as…" maxLength={40} value={presetName} onChange={(e) => setPresetName(e.target.value)} />
+            <button type="button" className="secondary" disabled={!built || !presetName.trim()} onClick={save}>Save</button>
+          </div>
         </div>
       )}
 
-      {AUTHORABLE_TYPES.map((type) => (
-        <div className="restriction" key={type}>
-          <label className="toggle" htmlFor={`${uid}-${type}`}>
-            <input id={`${uid}-${type}`} type="checkbox" checked={draft.on[type]} onChange={(e) => toggle(type, e.target.checked)} />
-            <span>{LABELS[type].label}</span>
-          </label>
-          {draft.on[type] && fields(type)}
-          {errors[type] && <p className="bad">{errors[type]}</p>}
-          {LABELS[type].note && <p className="note">{LABELS[type].note}</p>}
-        </div>
-      ))}
-
-      {errors.set && <p className="note">{errors.set}</p>}
-
-      <div className="save-preset">
-        <input type="text" aria-label="Name these restrictions" placeholder="Name these restrictions" maxLength={40} value={presetName} onChange={(e) => setPresetName(e.target.value)} />
-        <button type="button" disabled={!built || !presetName.trim()} onClick={save}>Save</button>
-      </div>
+      {errors.set && <p className="bad">{errors.set}</p>}
     </section>
   );
 }
@@ -166,7 +232,7 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
   const id = useId();
   return (
     <label className="field inline" htmlFor={id}>
-      <input id={id} type="number" min={1} step={1} value={Number.isNaN(value) ? '' : value} onChange={(e) => onChange(e.target.value === '' ? Number.NaN : Number(e.target.value))} />
+      <input id={id} type="number" min={1} step={1} inputMode="numeric" value={Number.isNaN(value) ? '' : value} onChange={(e) => onChange(e.target.value === '' ? Number.NaN : Number(e.target.value))} />
       <span>{label}</span>
     </label>
   );
@@ -176,9 +242,9 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
 function PeopleField({ people, selected, onChange }: { people: string[]; selected: string[]; onChange(list: string[]): void }) {
   const uid = useId();
   return (
-    <div className="checklist">
+    <div className="checklist people">
       {people.map((person) => (
-        <label key={person} htmlFor={`${uid}-${person}`}>
+        <label key={person} htmlFor={`${uid}-${person}`} className="person" data-initial={person.charAt(0).toUpperCase()}>
           <input id={`${uid}-${person}`} type="checkbox" checked={selected.includes(person)} onChange={(e) => onChange(toggleRecipient(selected, person, e.target.checked))} />
           <span>{person}</span>
         </label>
