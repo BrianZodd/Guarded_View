@@ -27,9 +27,12 @@ function lanAddresses() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // --usb: plain HTTP on 127.0.0.1 only, for a phone on a USB cable through `adb reverse`. Chrome treats
+  // http://localhost as a secure context, so the camera works with no certificate and no shared Wi-Fi.
+  const usb = process.argv.includes('--usb');
   const certFile = resolve('certs/dev.pem');
   const keyFile = resolve('certs/dev-key.pem');
-  if (!existsSync(certFile) || !existsSync(keyFile)) {
+  if (!usb && (!existsSync(certFile) || !existsSync(keyFile))) {
     console.error('No dev certificate found. Run `npm run certs` first, from your own terminal (README, "HTTPS for the phone").');
     process.exit(1);
   }
@@ -47,12 +50,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const db = openDatabase(process.env.GV_DB ?? DEFAULT_DB_PATH);
   pruneAudit(db);
   pruneAuth(db);
-  const port = Number(process.env.PORT ?? 8443);
-  const { server } = createDemoServer(db, root, { cert: readFileSync(certFile), key: readFileSync(keyFile) });
-  server.listen(port, '0.0.0.0', () => {
-    console.log('\nGuarded View demo build, HTTPS, no Vite. Open on the phone (and the laptop):');
-    for (const ip of lanAddresses()) console.log(`  https://${ip}:${port}/`);
-    console.log(`  https://localhost:${port}/   (this laptop)`);
-    console.log('The address must be one the certificate covers: npm run certs lists them. Ctrl+C stops it.\n');
-  });
+  const port = Number(process.env.PORT ?? (usb ? 8080 : 8443));
+  if (usb) {
+    createDemoServer(db, root).server.listen(port, '127.0.0.1', () => {
+      console.log(`\nGuarded View demo build, plain HTTP on this laptop only: http://localhost:${port}/`);
+      console.log(`Phone on USB: run "adb reverse tcp:${port} tcp:${port}", then open http://localhost:${port}/ on the phone.`);
+      console.log('Ctrl+C stops it.\n');
+    });
+  } else {
+    const { server } = createDemoServer(db, root, { cert: readFileSync(certFile), key: readFileSync(keyFile) });
+    server.listen(port, '0.0.0.0', () => {
+      console.log('\nGuarded View demo build, HTTPS, no Vite. Open on the phone (and the laptop):');
+      for (const ip of lanAddresses()) console.log(`  https://${ip}:${port}/`);
+      console.log(`  https://localhost:${port}/   (this laptop)`);
+      console.log('The address must be one the certificate covers: npm run certs lists them. Ctrl+C stops it.\n');
+    });
+  }
 }
