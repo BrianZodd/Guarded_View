@@ -1,6 +1,7 @@
 import { describeRestriction, type RestrictionSet } from '@guarded-view/core';
 import type { ComposeContent } from './ContentStep.tsx';
 import { recipientWarnings } from './restrictionForm.ts';
+import { LevelBadge } from './LevelBadge.tsx';
 
 /**
  * Compose step 4 (WBS 10.2): the pre-send summary (FR-02). Every restriction is shown in the same
@@ -29,6 +30,7 @@ export function PreSendSummary({ title, content, recipients, restrictions }: Pre
 
   return (
     <section className="card summary">
+      <h2>Check and send</h2>
       <dl>
         <dt>Title</dt>
         <dd>{title.trim()}</dd>
@@ -36,9 +38,11 @@ export function PreSendSummary({ title, content, recipients, restrictions }: Pre
         <dd>{describeContent(content)}</dd>
         <dt>To</dt>
         <dd>{recipients.join(', ')}</dd>
+        <dt>Protection</dt>
+        <dd><LevelBadge set={restrictions} /></dd>
       </dl>
 
-      <h2>Rules the recipient will see and their phone will enforce</h2>
+      <h3>Rules the recipient will see and their phone will enforce</h3>
       <ul className="restriction-summary">
         {restrictions.restrictions.map((r) => (
           <li key={r.type}>{describeRestriction(r)}</li>

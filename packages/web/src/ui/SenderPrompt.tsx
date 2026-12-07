@@ -4,6 +4,7 @@ import { ApiError } from '../api.http.ts';
 import type { ApiClient } from '../api.ts';
 import type { SourceRequest } from '../ss1/sourceRequests.ts';
 import { typeLabel } from './auditText.ts';
+import { BellIcon } from './icons.tsx';
 import { RestrictionBuilder } from './RestrictionBuilder.tsx';
 import { buildRestrictionSet, draftFromSet, emptyDraft, type RestrictionDraft } from './restrictionForm.ts';
 import { describeSituation, frameSrc } from './situationText.ts';
@@ -44,7 +45,7 @@ export function SenderPrompt({ api, self, requests, respond, onWithdrawn, onGone
     <main>
       <h1>Unlock requests</h1>
       {loadError && <p className="note" role="status">The package details could not be loaded, so only keeping it locked is possible for now.</p>}
-      {requests.length === 0 && <section className="card"><p className="note">No one is waiting for you to unlock anything.</p></section>}
+      {requests.length === 0 && <section className="card"><div className="empty"><BellIcon /><p className="note">No one is waiting for you to unlock anything.</p></div></section>}
       {requests.map((r) => (
         <RequestCard
           key={`${r.packageId}/${r.viewerId}`}
@@ -114,7 +115,7 @@ function RequestCard({ api, self, request, pkg, respond, onWithdrawn, onGone }: 
   const title = pkg?.title ?? 'a package';
 
   return (
-    <section className="card" aria-label={`Unlock request from ${request.viewerId}`}>
+    <section className="card request" aria-label={`Unlock request from ${request.viewerId}`}>
       <h2>{request.viewerId} asked you to unlock “{title}”</h2>
       <p className="note">{new Date(request.at).toLocaleString()}</p>
       {request.summary ? (
@@ -144,7 +145,7 @@ function RequestCard({ api, self, request, pkg, respond, onWithdrawn, onGone }: 
         ))}
       </fieldset>
 
-      <div className="actions">
+      <div className="actions wrap">
         <button type="button" disabled={busy || selected.length === 0} onClick={() => void answer({ decision: 'REMOVE', remove: request.unmet.filter((t) => selected.includes(t)) })}>
           Remove selected
         </button>
@@ -174,7 +175,7 @@ function RequestCard({ api, self, request, pkg, respond, onWithdrawn, onGone }: 
         </div>
       )}
 
-      <div className="actions">
+      <div className="actions danger-zone">
         {confirmWithdraw ? (
           <>
             <span>Withdraw “{title}” from everyone?</span>

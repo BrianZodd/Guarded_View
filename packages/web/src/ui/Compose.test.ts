@@ -108,6 +108,15 @@ async function until(check: () => boolean): Promise<void> {
 const peopleLoaded = () => !(container.textContent ?? '').includes('Loading people');
 const linkChecked = () => !(container.textContent ?? '').includes("Checking each person's account");
 
+/** The radio input of one security level card. */
+function level(id: string): HTMLInputElement {
+  const input = container.querySelector<HTMLInputElement>(`input[type="radio"][value="${id}"]`);
+  if (!input) throw new Error(`no level "${id}"`);
+  return input;
+}
+
+const openAdvanced = () => click(button('Advanced: choose each feature'));
+
 const currentStep = () => container.querySelector('[aria-current="step"]')?.textContent ?? '';
 
 /** Steps 1 and 2 with a photo to the given recipients; leaves the flow on step 3. */
@@ -145,11 +154,10 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     await click(checkbox('brian'));
     await click(button('Next'));
 
-    // Step 3: no restriction yet means no Next; one preset is enough.
+    // Step 3: Basic is already picked, so the sender can go straight on.
     expect(currentStep()).toContain('Restrictions');
-    expect(button('Next').disabled).toBe(true);
-    expect(container.textContent).toContain('Pick at least one restriction.');
-    await click(button('Only them, alone'));
+    expect(level('basic').checked).toBe(true);
+    expect(button('Next').disabled).toBe(false);
     await click(button('Next'));
 
     // Step 4: the summary uses the recipient's own wording for each restriction.
@@ -181,6 +189,7 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
   it('without a send function the flow stops at the summary with Send off', async () => {
     await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {} });
     await fillContentAndRecipients(['christopher']);
+    await openAdvanced();
     await click(checkbox('No second screen or projector'));
     await click(button('Next'));
     expect(button('Send').disabled).toBe(true);
@@ -194,7 +203,6 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     const api = { users: async () => [{ id: 'brian', wrappingKey: { kty: 'RSA', n: 'AQAB', e: 'AQAB' } }] };
     await render({ api, self: 'amaurys', onDone: () => {}, onSend: async (r) => { sent.push(r); } });
     await fillContentAndRecipients(['brian']);
-    await click(button('Only them, alone'));
     await click(button('Next'));
     await until(linkChecked);
     expect(container.textContent).toContain('The key registered for “brian” cannot protect content');
@@ -208,7 +216,6 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     const onSend = async () => { throw new ApiError(413, 'This is too big to send. Try a smaller photo or a shorter message. Nothing was sent.'); };
     await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => { done++; }, onSend });
     await fillContentAndRecipients(['brian']);
-    await click(button('Only them, alone'));
     await click(button('Next'));
     await until(linkChecked);
     await click(button('Send'));
@@ -221,7 +228,9 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
   it('a switched-on restriction with a bad value blocks Next and says why', async () => {
     await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {} });
     await fillContentAndRecipients(['brian']);
-    await click(checkbox('Limit how many people can look at once'));
+    await openAdvanced();
+    // Basic already switched this on.
+    expect(checkbox('Limit how many people can look at once').checked).toBe(true);
     expect(button('Next').disabled).toBe(false);
     await type(field('people at a time'), '0');
     expect(button('Next').disabled).toBe(true);
@@ -231,8 +240,9 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
   it('the summary warns when a recipient is left off the "only these people" list', async () => {
     await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {} });
     await fillContentAndRecipients(['brian', 'fergie']);
-    // Switching the list on starts it with both recipients; untick fergie there.
-    await click(checkbox('Only these people may open it'));
+    // Basic starts the list with both recipients; untick fergie there.
+    await openAdvanced();
+    expect(checkbox('Only these people may open it').checked).toBe(true);
     const lists = container.querySelectorAll('.restriction .checklist');
     const fergie = [...(lists[0]?.querySelectorAll('label') ?? [])].find((l) => l.textContent === 'fergie')?.querySelector('input');
     await click(fergie!);
@@ -288,7 +298,6 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     };
     await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => { done++; }, onSend });
     await fillContentAndRecipients(['brian']);
-    await click(button('Only them, alone'));
     await click(button('Next'));
     await until(linkChecked);
     await click(button('Send'));
@@ -310,7 +319,6 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     };
     await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {}, onSend, onSent: (r) => { reported.push(r.title); } });
     await fillContentAndRecipients(['brian']);
-    await click(button('Only them, alone'));
     await click(button('Next'));
     await until(linkChecked);
     await click(button('Send'));
@@ -324,7 +332,6 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
     const onSend = async () => { throw new ApiError(409, 'This was already sent.'); };
     await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => { done++; }, onSend });
     await fillContentAndRecipients(['brian']);
-    await click(button('Only them, alone'));
     await click(button('Next'));
     await until(linkChecked);
     await click(button('Send'));
@@ -335,13 +342,55 @@ describe('compose flow (WBS 10.1, 10.2, 10.3)', () => {
   it('NFR-19: every checkbox and field in the compose steps is tied to its visible label', async () => {
     await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {} });
     await fillContentAndRecipients(['brian', 'fergie']);
-    await click(checkbox('Only these people may open it'));
-    await click(checkbox('Limit how many people can look at once'));
+    await openAdvanced();
     for (const input of container.querySelectorAll('input')) {
       const named = input.id !== '' && container.querySelector(`label[for="${input.id}"]`)?.textContent?.trim();
       expect(named || input.getAttribute('aria-label'), `input ${input.type} has no name`).toBeTruthy();
     }
     expect(container.querySelectorAll('input[type="checkbox"]').length).toBeGreaterThan(3);
+  });
+});
+
+describe('security levels on step 3 (FR-11, FR-13)', () => {
+  it('FR-11: picking Sensitive or Classified sends the set of that level, and Advanced shows its switches', async () => {
+    const sent: ComposeResult[] = [];
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {}, onSend: async (r) => { sent.push(r); } });
+    await fillContentAndRecipients(['brian']);
+    expect(container.querySelector('.advanced')).toBeNull();
+    await click(level('sensitive'));
+    expect(level('sensitive').checked).toBe(true);
+    await openAdvanced();
+    expect(checkbox('No other phone in view').checked).toBe(true);
+    expect(checkbox('No second screen or projector').checked).toBe(false);
+    await click(level('classified'));
+    expect(checkbox('No second screen or projector').checked).toBe(true);
+    expect(container.textContent).toContain('on a phone it stays hidden until you unlock it');
+    await click(button('Next'));
+    await until(linkChecked);
+    await click(button('Send'));
+    expect(sent[0]!.restrictions.restrictions.map((r) => r.type)).toEqual(['NUM_VIEWERS', 'ALLOW_PEOPLE', 'NO_EXT_RECORDING', 'NO_EXT_DISPLAY', 'RECORD_SA']);
+  });
+
+  it('FR-11: changing one switch makes the set Custom; the level follows changed recipients', async () => {
+    await render({ api: createFakeApi('amaurys'), self: 'amaurys', onDone: () => {} });
+    await fillContentAndRecipients(['brian']);
+    await openAdvanced();
+    await click(checkbox('No other phone in view'));
+    expect(level('basic').checked).toBe(false);
+    expect(level('sensitive').checked).toBe(true);
+    await click(checkbox('Limit how many people can see it, across every time it is opened'));
+    expect(container.querySelectorAll('input[type="radio"]:checked')).toHaveLength(0);
+    expect(container.textContent).toContain('Custom: you picked each feature yourself.');
+
+    // Back on a level, adding a recipient keeps "only the people you pick" equal to the recipients.
+    await click(level('basic'));
+    await click(button('Back'));
+    await click(checkbox('fergie'));
+    await click(button('Next'));
+    expect(level('basic').checked).toBe(true);
+    await click(button('Next'));
+    expect(container.querySelector('.summary')?.textContent).toContain('brian, fergie');
+    expect(container.querySelector('.summary')?.textContent).not.toContain('never be able to open it');
   });
 });
 
@@ -364,9 +413,11 @@ describe('reusing an earlier send\'s restrictions (FR-13)', () => {
     await fillContentAndRecipients(['brian']);
 
     expect(currentStep()).toContain('Restrictions');
+    await openAdvanced();
     expect(() => button('Same as “From brian”')).toThrow();
-    expect(button('Next').disabled).toBe(true);
     await click(button('Same as “Lab plans”'));
+    // The copied set is not one of the three levels, so no level card stays picked.
+    expect(level('basic').checked).toBe(false);
     expect(checkbox('Limit how many people can look at once').checked).toBe(true);
     expect(checkbox('No second screen or projector').checked).toBe(true);
     // The copied set is complete and valid, so the sender can go straight to the review.
