@@ -92,8 +92,9 @@ export function SignIn({ api, device, initialName = '', notice = null, onSignedI
   }
 
   return (
-    <main>
+    <main className="signin">
       <h1><BrandMark full /></h1>
+      <p className="lede">Share photos that only open for the right person, in the right room.</p>
       <form
         className="card"
         onSubmit={(e: FormEvent) => { e.preventDefault(); void submit('login'); }}
@@ -129,7 +130,7 @@ export function SignIn({ api, device, initialName = '', notice = null, onSignedI
           <button type="button" className="secondary" disabled={busy || pending !== null || !name.trim()} onClick={() => void submit('register')}>Create account</button>
           <button type="submit" disabled={busy || !name.trim()}>Sign in</button>
         </div>
-        {busy && <p className="note" role="status">Working…</p>}
+        {busy && <p className="note" role="status"><span className="spinner" aria-hidden="true" /> Working…</p>}
         {error && <p className="bad" role="alert">{error}</p>}
       </form>
     </main>

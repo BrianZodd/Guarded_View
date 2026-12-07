@@ -14,6 +14,7 @@ import { RendererDemo } from '../ss3/RendererDemo.tsx';
 import { Audit } from './Audit.tsx';
 import { BrandMark } from './BrandMark.tsx';
 import { Compose } from './Compose.tsx';
+import { ActivityIcon, BellIcon, InboxIcon, PlusIcon } from './icons.tsx';
 import { Inbox } from './Inbox.tsx';
 import { restoreRequests } from './pendingRequests.ts';
 import { createPushHub } from './pushHub.ts';
@@ -103,14 +104,14 @@ function RealApp() {
   );
 
   if ('error' in client) return <main><section className="card"><p className="bad" role="alert">{client.error}</p></section></main>;
-  if (phase.kind === 'restoring') return <main><section className="card"><p role="status">Signing in…</p></section></main>;
+  if (phase.kind === 'restoring') return <main className="splash"><BrandMark full /><p className="note" role="status"><span className="spinner" aria-hidden="true" /> Signing in…</p></main>;
 
   if (phase.kind === 'signin') {
     return (
       <>
         <SignIn api={client.api} device={device} initialName={phase.name} notice={phase.notice} onSignedIn={(id) => setPhase({ kind: 'in', id })} />
         {phase.notice && !phase.notice.startsWith('Signed out') && (
-          <main>
+          <main className="signin-after">
             <button type="button" className="secondary" onClick={() => { attempt.current = null; setPhase({ kind: 'restoring' }); }}>
               Try the automatic sign-in again
             </button>
@@ -251,29 +252,33 @@ function Shell({ api: rawApi, self, unwrap, onSignOut, renewing = false }: Shell
           <button
             type="button"
             className="secondary"
-            aria-pressed={screen.name === 'inbox'}
+            aria-pressed={screen.name === 'inbox' || screen.name === 'viewer'}
             onClick={() => { if (screen.name === 'inbox') setInboxTick((n) => n + 1); else setScreen({ name: 'inbox' }); }}
           >
-            Inbox
+            <InboxIcon />Inbox
           </button>
-          <button type="button" className="secondary" aria-pressed={screen.name === 'compose'} onClick={() => setScreen({ name: 'compose' })}>New</button>
+          <button type="button" className="secondary" aria-pressed={screen.name === 'compose'} onClick={() => setScreen({ name: 'compose' })}><PlusIcon />New</button>
           <button type="button" className="secondary" aria-pressed={screen.name === 'requests'} onClick={() => setScreen({ name: 'requests' })}>
-            Requests{requests.length > 0 && <span className="badge count">{requests.length}</span>}
+            <BellIcon />Requests{requests.length > 0 && <span className="badge count">{requests.length}</span>}
           </button>
-          <button type="button" className="secondary" aria-pressed={screen.name === 'audit'} onClick={() => setScreen({ name: 'audit' })}>Activity</button>
+          <button type="button" className="secondary" aria-pressed={screen.name === 'audit'} onClick={() => setScreen({ name: 'audit' })}><ActivityIcon />Activity</button>
         </nav>
+        <div className="account">
+          <span className="avatar small" aria-hidden="true">{self.charAt(0).toUpperCase()}</span>
+          <span className="account-text">
+            <span className="account-name">{self}</span>
+            <span className={connected ? 'conn up' : 'conn'}>{connected ? 'Live' : 'Reconnecting…'}</span>
+          </span>
+          {onSignOut && <button type="button" className="link" onClick={signOut}>Sign out</button>}
+        </div>
       </header>
-      <p className="note statusline">
-        Signed in as {self}. <span className={connected ? 'conn up' : 'conn'}>{connected ? 'Live updates on' : 'Reconnecting…'}</span>
-        {onSignOut && <> <button type="button" className="link" onClick={signOut}>Sign out</button></>}
-      </p>
 
       {/* Always mounted so a screen reader announces a request the moment it arrives. */}
       <div role="status" aria-live="polite">
         {requests.length > 0 && screen.name !== 'requests' && (
           <p className="notice">
-            {requests.length === 1 ? 'Someone is asking you to unlock something.' : `${requests.length} people are asking you to unlock something.`}{' '}
-            <button type="button" onClick={() => setScreen({ name: 'requests' })}>Review</button>
+            <span><BellIcon /> {requests.length === 1 ? 'Someone is asking you to unlock something.' : `${requests.length} people are asking you to unlock something.`}</span>{' '}
+            <button type="button" className="small" onClick={() => setScreen({ name: 'requests' })}>Review</button>
           </p>
         )}
       </div>
@@ -302,7 +307,7 @@ function Shell({ api: rawApi, self, unwrap, onSignOut, renewing = false }: Shell
         />
       )}
       {screen.name === 'viewer' && renewing && (
-        <main><section className="card"><p role="status">Signing you in again. The item stays hidden until that is done.</p></section></main>
+        <main><section className="card"><p className="note" role="status"><span className="spinner" aria-hidden="true" /> Signing you in again. The item stays hidden until that is done.</p></section></main>
       )}
       {screen.name === 'viewer' && !renewing && (
         <Viewer

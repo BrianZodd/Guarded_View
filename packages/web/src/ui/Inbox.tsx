@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { describeRestriction, type PackageSummary } from '@guarded-view/core';
 import type { ApiClient } from '../api.ts';
+import { InboxIcon, PlusIcon, SendIcon } from './icons.tsx';
+import { LevelBadge } from './LevelBadge.tsx';
 import { onReconnect } from './pushHub.ts';
 
 /**
@@ -26,6 +28,13 @@ interface InboxProps {
 /** The restrictions of a package as one plain sentence list, in the recipient's own words (FR-02). */
 export function restrictionSummary(pkg: PackageSummary): string {
   return pkg.restrictions.restrictions.map(describeRestriction).join(' ');
+}
+
+/** "Today, 3:04 PM" or "Nov 21, 3:04 PM": enough to tell sends apart at a glance. */
+function when(at: number): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? `Today, ${time}` : `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${time}`;
 }
 
 export function Inbox({ api, self, lastSent = null, refresh = 0, onOpen, onCompose, onWithdrawn }: InboxProps) {
@@ -83,8 +92,11 @@ export function Inbox({ api, self, lastSent = null, refresh = 0, onOpen, onCompo
 
   return (
     <main>
-      <h1>Inbox</h1>
-      {lastSent && <p className="note" role="status">{lastSent}</p>}
+      <div className="page-head">
+        <h1>Inbox</h1>
+        <button type="button" className="with-icon" onClick={onCompose}><PlusIcon />Protect something</button>
+      </div>
+      {lastSent && <p className="toast" role="status">{lastSent}</p>}
 
       {error && (
         <section className="card">
@@ -92,20 +104,26 @@ export function Inbox({ api, self, lastSent = null, refresh = 0, onOpen, onCompo
           <button type="button" onClick={() => load()}>Try again</button>
         </section>
       )}
-      {!error && !items && <section className="card"><p>Loading…</p></section>}
+      {!error && !items && <section className="card"><p className="note" role="status">Loading…</p></section>}
 
       {items && (
         <>
           <section className="card" aria-labelledby="received-heading">
             <h2 id="received-heading">Received</h2>
-            {received.length === 0 ? <p className="note">Nothing has been sent to you yet.</p> : (
+            {received.length === 0 ? (
+              <div className="empty"><InboxIcon /><p className="note">Nothing has been sent to you yet.</p></div>
+            ) : (
               <ul className="items">
                 {received.map((pkg) => (
-                  <li key={pkg.id}>
-                    <div>
-                      <strong>{pkg.title}</strong> <span className="note">from {pkg.senderId}</span>
-                      {pkg.revoked && <span className="badge">Withdrawn</span>}
-                      <p className="note">{restrictionSummary(pkg)}</p>
+                  <li key={pkg.id} className={pkg.revoked ? 'revoked' : undefined}>
+                    <span className="avatar" aria-hidden="true">{pkg.senderId.charAt(0).toUpperCase()}</span>
+                    <div className="item-body">
+                      <div className="item-title">
+                        <strong>{pkg.title}</strong>
+                        {pkg.revoked ? <span className="badge">Withdrawn</span> : <LevelBadge set={pkg.restrictions} />}
+                      </div>
+                      <span className="note">from {pkg.senderId} · {when(pkg.createdAt)}</span>
+                      <p className="note rules">{restrictionSummary(pkg)}</p>
                     </div>
                     {/* A withdrawn item cannot be opened; the badge says why. */}
                     <button type="button" disabled={pkg.revoked} onClick={() => onOpen(pkg.id)}>Open</button>
@@ -117,14 +135,19 @@ export function Inbox({ api, self, lastSent = null, refresh = 0, onOpen, onCompo
 
           <section className="card" aria-labelledby="sent-heading">
             <h2 id="sent-heading">Sent</h2>
-            {sent.length === 0 ? <p className="note">You have not sent anything yet.</p> : (
+            {sent.length === 0 ? (
+              <div className="empty"><SendIcon /><p className="note">You have not sent anything yet.</p></div>
+            ) : (
               <ul className="items">
                 {sent.map((pkg) => (
-                  <li key={pkg.id}>
-                    <div>
-                      <strong>{pkg.title}</strong>
-                      {pkg.revoked && <span className="badge">Withdrawn</span>}
-                      <p className="note">{restrictionSummary(pkg)}</p>
+                  <li key={pkg.id} className={pkg.revoked ? 'revoked' : undefined}>
+                    <div className="item-body">
+                      <div className="item-title">
+                        <strong>{pkg.title}</strong>
+                        {pkg.revoked ? <span className="badge">Withdrawn</span> : <LevelBadge set={pkg.restrictions} />}
+                      </div>
+                      <span className="note">{when(pkg.createdAt)}</span>
+                      <p className="note rules">{restrictionSummary(pkg)}</p>
                     </div>
                     {!pkg.revoked && (confirming === pkg.id ? (
                       <div className="confirm">
@@ -141,12 +164,10 @@ export function Inbox({ api, self, lastSent = null, refresh = 0, onOpen, onCompo
                 ))}
               </ul>
             )}
-            {revokeError && <p className="bad">{revokeError}</p>}
+            {revokeError && <p className="bad" role="alert">{revokeError}</p>}
           </section>
         </>
       )}
-
-      <button type="button" onClick={onCompose}>Protect something</button>
     </main>
   );
 }
