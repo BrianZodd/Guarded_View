@@ -16,3 +16,19 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+  commit-messages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Each commit is evidence for a member's weekly report, so co-author lines name team members only.
+      - name: co-author lines name team members
+        run: |
+          team='Brian Gomez|Fergie|Bermudez|Amaurys|Rodriguez|Christopher|Naraysingh'
+          bad=$(git log --format='%h %s%n%b' HEAD | grep -iE '^co-authored-by:' | grep -viE "$team" || true)
+          if [ -n "$bad" ]; then
+            echo "::error::A co-authored-by line names someone outside the team. Reword the commit and push again."
+            echo "$bad"
+            exit 1
+          fi
