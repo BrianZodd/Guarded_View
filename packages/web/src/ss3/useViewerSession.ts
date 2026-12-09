@@ -21,7 +21,7 @@ export { TICK_MS };
 export const ASSESS_BOUND_MS = 3000;
 export const DEFAULT_FACE_THRESHOLD = 0.5;
 // nova: unmeasured on a phone — set from ?demo=measure runs once a held-up phone has been recorded
-export const DEFAULT_OBJECT_THRESHOLD = 0.4;
+export const DEFAULT_OBJECT_THRESHOLD = 0.3;
 
 export interface ViewerApi {
   requestKey(id: string): Promise<string | KeyRefusal>;

@@ -346,12 +346,12 @@ says on its card that a phone cannot confirm it has no second screen, so there i
 sender unlocks it. The "Private, here" preset went with the old chips. Levels are a UI grouping only; the
 restriction types and canonical form are unchanged (invariant 7). Code: `web/src/ui/securityLevels.ts`.
 
-## 2026-12-09 — The phone check looks at three frames, counts "remote", and starts at 0.4
+## 2026-12-09 — The phone check looks at three frames, counts "remote", and starts at 0.3
 
 Teammates held a phone up to the camera and `NO_EXT_RECORDING` did not conceal. One frame every 2 s misses a
 phone in motion or at an angle, and COCO detectors often call a phone held back-first a "remote". Each check
 now runs EfficientDet-Lite0 on three consecutive frames and keeps each label's best score; `RECORDING_DEVICE_LABELS`
-adds `remote`; the default object threshold drops from 0.5 to 0.4 and the detector's own floor to 0.25. All
+adds `remote`; the default object threshold drops from 0.5 to 0.3 (Fergie's value from PR #31, after phones were missed on her device) and the detector's own floor to 0.25. All
 three only make concealing more likely (NFR-21): a TV remote in view now conceals too. The three-frame check took
-about 360 ms on the laptop once loaded; the phone cost and the 0.4 value are unmeasured until a `?demo=measure`
+about 360 ms on the laptop once loaded; the phone cost and the 0.3 value are unmeasured until a `?demo=measure`
 run with a held-up phone. Code: `web/src/ss2/objectDetector.ts`, `core/src/evaluate.ts`.
