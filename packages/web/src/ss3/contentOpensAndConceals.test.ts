@@ -83,16 +83,26 @@ interface Run {
 
 let current: ViewerSession | null = null;
 
+// WebCrypto runs on real time, outside the faked timers, and a busy CI runner can take many I/O turns
+// to finish it. settle() therefore counts calls still running instead of guessing a number of turns.
+const realSetTimeout = globalThis.setTimeout;
+const SUBTLE_METHODS = ['encrypt', 'decrypt', 'importKey', 'exportKey', 'unwrapKey', 'wrapKey', 'generateKey', 'digest'] as const;
+let inFlight = 0;
+let cryptoDelayMs = 0;
+
 async function settle(): Promise<void> {
-  // WebCrypto resolves outside the faked timers, so give real I/O turns as well as timer turns,
-  // until a VISIBLE session has its content URL (decryption finished) or the session is hidden.
-  for (let i = 0; i < 200; i++) {
+  let quiet = 0;
+  const deadline = process.hrtime.bigint() + 5_000_000_000n;
+  while (process.hrtime.bigint() < deadline) {
     await act(async () => {
       await new Promise<void>((r) => setImmediate(r));
       await vi.advanceTimersByTimeAsync(0);
     });
-    if (i >= 5 && !(current?.state === 'VISIBLE' && !current.objectUrl)) return;
+    const done = inFlight === 0 && !(current?.state === 'VISIBLE' && !current.objectUrl);
+    quiet = done ? quiet + 1 : 0;
+    if (quiet >= 5) return;
   }
+  throw new Error('settle: the viewer did not come to rest');
 }
 
 async function tick(): Promise<void> {
@@ -159,6 +169,20 @@ beforeEach(() => {
   });
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url: string) => { blobs.delete(url); revoked.push(url); });
   resetKeyGate();
+  inFlight = 0;
+  cryptoDelayMs = 0;
+  for (const name of SUBTLE_METHODS) {
+    const real = (crypto.subtle[name] as (...a: unknown[]) => Promise<unknown>).bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, name).mockImplementation((async (...a: unknown[]) => {
+      inFlight++;
+      try {
+        if (cryptoDelayMs) await new Promise((r) => realSetTimeout(r, cryptoDelayMs));
+        return await real(...a);
+      } finally {
+        inFlight--;
+      }
+    }) as never);
+  }
 });
 
 afterEach(async () => {
@@ -243,6 +267,20 @@ describe('M11: content opens when permitted and conceals when conditions fail', 
     expect(created.every((u) => revoked.includes(u))).toBe(true);
     // The key is fetched once per session, not once per reopening (contract 2).
     expect(run.requestKey).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a slow device (WebCrypto takes 30 ms per call)', () => {
+  it('FR-16, FR-23: the walk-through still opens, conceals and reopens in order', async () => {
+    cryptoDelayMs = 30;
+    const script = [ok(), SECOND_PERSON, ok()];
+    const run = await open(script);
+    const seen: (string | null)[] = [await shown(run)];
+    for (let i = 1; i < script.length; i++) {
+      await tick();
+      seen.push(await shown(run));
+    }
+    expect(seen).toEqual([SECRET, null, SECRET]);
   });
 });
 
