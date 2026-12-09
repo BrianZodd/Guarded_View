@@ -7,8 +7,11 @@ const ok = (type: RestrictionType): Verdict => ({ type, status: 'SATISFIED', rea
 const unsat = (type: RestrictionType, reason: VerdictReason): Verdict => ({ type, status: 'UNSATISFIED', reason });
 const unknown = (type: RestrictionType, reason: VerdictReason): Verdict => ({ type, status: 'UNKNOWN', reason });
 
-/** Detector labels counted as external recording devices (patent (7), claim 9). Refined in Stage R. */
-export const RECORDING_DEVICE_LABELS: readonly string[] = ['cell phone'];
+/**
+ * Detector labels counted as external recording devices (patent (7), claim 9). COCO models often label a
+ * phone held toward the camera, back first, as "remote"; counting it errs toward concealing (NFR-21).
+ */
+export const RECORDING_DEVICE_LABELS: readonly string[] = ['cell phone', 'remote'];
 
 export function countFaces(sa: SituationalAssessment, threshold: number): number {
   return sa.camera.faces.filter((f) => f.score >= threshold).length;

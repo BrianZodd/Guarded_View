@@ -227,6 +227,11 @@ describe('evaluateRestriction: location, recording devices, display, recording S
       .toBe('RECORDING_DEVICE');
   });
 
+  it('FR-23, NFR-21: a phone the detector labels "remote" (held up back first) is RECORDING_DEVICE', () => {
+    expect(evaluateRestriction({ type: 'NO_EXT_RECORDING' }, seeing({ label: 'remote', score: 0.6 }), ctx()).reason)
+      .toBe('RECORDING_DEVICE');
+  });
+
   it('NFR-21: NO_EXT_RECORDING without an object check, or with the detector unavailable, is UNKNOWN', () => {
     expect(evaluateRestriction({ type: 'NO_EXT_RECORDING' }, assessmentWithFaces(1), ctx()))
       .toEqual({ type: 'NO_EXT_RECORDING', status: 'UNKNOWN', reason: 'RECORDING_CHECK_UNAVAILABLE' });
