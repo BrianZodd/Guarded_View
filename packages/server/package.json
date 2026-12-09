@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@guarded-view/core": "*",
-    "ws": "^8.21.3"
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@types/node": "^26.4.1",
