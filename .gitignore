@@ -28,3 +28,6 @@ coverage/
 # personal editor settings
 .vscode/
 .idea/
+*.pfx
+*.p12
+.local/
