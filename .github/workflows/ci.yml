@@ -16,3 +16,18 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+  commit-messages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Commits name only the team as authors (CLAUDE.md, Working rules).
+      - name: no AI co-author lines in commit messages
+        run: |
+          hits=$(git log --format='%h %s%n%b' HEAD | grep -iE '^co-authored-by:.*(anthropic|claude|openai|codex|gemini|copilot)' || true)
+          if [ -n "$hits" ]; then
+            echo "::error::A commit carries an AI co-author line. Reword it without the line and push again."
+            git log --format='---%n%h %s%n%b' HEAD | grep -iE -B3 '^co-authored-by:.*(anthropic|claude|openai|codex|gemini|copilot)'
+            exit 1
+          fi
