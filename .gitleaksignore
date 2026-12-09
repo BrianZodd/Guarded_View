@@ -1,0 +1,2 @@
+# RFC 6455 sample Sec-WebSocket-Key in a test fixture, not a credential
+644359cc02a1b6d0af307bb497a1745e1657313a:packages/server/src/hardening.test.ts:generic-api-key:46
